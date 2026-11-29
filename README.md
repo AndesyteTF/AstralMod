@@ -13,7 +13,8 @@ It will make both AVX2 and SSE DLLs inside a "Dist" folder
 
 Crashed? Open an Issue  
 
-Discord? No, not after what happened to the first one  
+Discord? [Fine.](https://discord.gg/cm7XwrKRfr)  
+
 
 AstralMod follows a Bleeding Edge workflow, Expect bugs and issues  
 Feel free to report them in the Issues  
