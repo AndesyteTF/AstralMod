@@ -22,8 +22,8 @@ static const char* PhaseName(Loader::Phase phase) {
 void InjectFlow::start(const LaunchInfo& info) {
     if (m_thread.joinable()) return;
 
-    Log::Info("Inject: flow started (useLL = {}, secure = {}, nobypass = {}, silent = {})",
-              info.UseLL, info.Secure, info.NoBypass, info.Silent);
+    Log::Info("Inject: flow started (useLL = {}, secure = {}, nobypass = {}, hijack = {}, silent = {})",
+              info.UseLL, info.Secure, info.NoBypass, info.HijackThread, info.Silent);
 
     m_thread = std::thread([this, info]() {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

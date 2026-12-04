@@ -29,6 +29,9 @@ void shutdown() {
 }
 
 void newFrame(const Input& in, float dt, float width, float height) {
+    // A focused text field yields focus the moment the user clicks outside it,
+    // so the press can act on buttons / the other field instead of being stuck
+    // in the field while it stays focused.
     if (in.pressed && g_ctx.field != 0 && !g_ctx.fieldRect.contains(in.mouse)) g_ctx.field = 0;
     g_ctx.fieldSet = 0;
 
@@ -45,6 +48,8 @@ void newFrame(const Input& in, float dt, float width, float height) {
 void endFrame() {
     if (!g_ctx.input.down && !g_ctx.keepActive) g_ctx.active = 0;
     g_ctx.keepActive = false;
+    // Drop text-focus once the focused widget is no longer painted this frame
+    // (e.g. a screen change), so stale focus can't wedge keyboard routing.
     if (g_ctx.field != 0 && g_ctx.fieldSet == 0) g_ctx.field = 0;
 }
 
@@ -80,6 +85,9 @@ float anim(uint32_t widget, int slot, float target, float speed) {
 bool hovered(uint32_t widget, const Rect& r) {
     bool inside = r.contains(g().input.mouse) && r.clipTo(g().draw.currentClip()).contains(g().input.mouse);
     if (inside && (g().active == 0 || g().active == widget)) g().hotNext = widget;
+    // Consider the widget hot the moment the cursor enters it, not one frame
+    // later, so an immediate press (or focus transfer between two adjacent
+    // fields) registers instead of being swallowed.
     return inside && (g().hot == widget || g().hotNext == widget);
 }
 

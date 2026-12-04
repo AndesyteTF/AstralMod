@@ -7,8 +7,8 @@ namespace gfx {
 
 static const char* kShader = R"(
 cbuffer CB : register(b0) {
-    float4 uScreen; 
-    float4 uTime;   
+    float4 uScreen; // invWidth, invHeight, globalAlpha, unused
+    float4 uTime;   // seconds, unused, unused, unused
 };
 
 struct VSIn {
@@ -127,11 +127,15 @@ float4 ps_main(PSIn i) : SV_Target {
         rgb *= lerp(sampled.rgb, lum.xxx, saturate(i.style.y));
         a *= sampled.a;
     } else if (mode == 9) {
+        // Animated chroma sweep: a hue spectrum that travels slowly over time.
         float u = i.pos.x * uScreen.x;
         rgb = hsv2rgb(float3(frac(i.style.x * u + i.style.y * uTime.x), 0.52, 1.0));
         float cd = sdRoundBox(i.pos.xy - i.shape.xy, i.shape.zw, i.style.z);
         a *= i.col.a * saturate(0.5 - cd / max(fwidth(cd), 0.0001));
     } else if (mode == 10) {
+        // Liquid: fbm fields blended between two palette colors (colA from the
+        // vertex color, colB from the style vector). i.uv.y blends in the
+        // full-spectrum rainbow so palette changes cross-fade smoothly.
         float aspect = uScreen.y / max(uScreen.x, 0.00001);
         float2 uv = float2(i.pos.x * uScreen.x, i.pos.y * uScreen.y);
         float2 p = (float2(uv.x * aspect, uv.y) - float2(aspect * 0.5, 0.5)) * 5.5 + uTime.x * 0.035;
@@ -142,6 +146,7 @@ float4 ps_main(PSIn i) : SV_Target {
         float ld = sdRoundBox(i.pos.xy - i.shape.xy, i.shape.zw, i.uv.x);
         a *= i.col.a * saturate(0.5 - ld / max(fwidth(ld), 0.0001));
     } else if (mode == 11) {
+        // Full-spectrum liquid: hue drifts with the noise field.
         float aspect = uScreen.y / max(uScreen.x, 0.00001);
         float2 uv = float2(i.pos.x * uScreen.x, i.pos.y * uScreen.y);
         float2 p = (float2(uv.x * aspect, uv.y) - float2(aspect * 0.5, 0.5)) * 4.0 + uTime.x * 0.05;

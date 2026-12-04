@@ -9,8 +9,14 @@
 #include "../../resource.h"
 #include "FULVM.h"
 
+// ---------------------------------------------------------------------------
+// Themida VM regions. Every core is a single straight-line block (one entry,
+// one exit, no return/throw before the `VM_END`) and only calls unmarked code.
+// One family per logical part.
+// ---------------------------------------------------------------------------
 namespace
 {
+	// FISH_WHITE: snapshots the process list and matches an exe name.
 	static __declspec(noinline) DWORD find_process_core(LPCSTR procName)
 	{
 		VM_FISH_WHITE_START;
@@ -38,6 +44,7 @@ namespace
 		return processId;
 	}
 
+	// FISH_RED: polls the module list of a process until a module is seen.
 	static __declspec(noinline) bool wait_for_module_core(DWORD processId, LPCSTR moduleName, DWORD sTimeout)
 	{
 		VM_FISH_RED_START;
@@ -73,6 +80,7 @@ namespace
 		return moduleFound;
 	}
 
+	// FISH_BLACK: queries the token elevation state of the current process.
 	static __declspec(noinline) bool is_elevated_core()
 	{
 		VM_FISH_BLACK_START;
@@ -92,6 +100,7 @@ namespace
 		return elevated;
 	}
 
+	// MUTATE_ONLY: writes a AstralMod registry DWORD.
 	static __declspec(noinline) void set_setting_dword_core(LPCSTR name, DWORD value)
 	{
 		MUTATE_START;
@@ -104,6 +113,7 @@ namespace
 		MUTATE_END;
 	}
 
+	// FALCON_TINY: loads an embedded RCDATA blob.
 	static __declspec(noinline) Binary binary_resource_core(WORD id)
 	{
 		VM_FALCON_TINY_START;
@@ -145,9 +155,11 @@ DWORD Utils::WaitForProcess(LPCSTR procName, DWORD sTimeout)
 
 	while (processId == 0)
 	{
+		// Try to get the handle
 		processId = FindProcess(procName);
 		if (processId > 0) { return processId; }
 
+		// Check timeout
 		const auto currentTime = GetTickCount64();
 		const auto elapsedTime = currentTime - startTime;
 		if (elapsedTime >= static_cast<ULONGLONG>(sTimeout) * 1000) { break; }
@@ -165,9 +177,11 @@ HANDLE Utils::WaitForProcessHandle(LPCSTR procName, DWORD sTimeout)
 
 	while (!hProc)
 	{
+		// Try to get the handle
 		hProc = GetProcessHandle(procName);
 		if (hProc) { return hProc; }
 
+		// Check timeout
 		const auto currentTime = GetTickCount64();
 		const auto elapsedTime = currentTime - startTime;
 		if (elapsedTime >= static_cast<ULONGLONG>(sTimeout) * 1000) { break; }
@@ -183,6 +197,7 @@ bool Utils::WaitCloseProcess(LPCSTR procName, DWORD sTimeout)
 	const HANDLE hProc = GetProcessHandle(procName);
 	if (hProc == nullptr || hProc == INVALID_HANDLE_VALUE) { return false; }
 
+	// Terminate and wait for exit
 	if (!TerminateProcess(hProc, 0)) { return false; }
 	const DWORD result = WaitForSingleObject(hProc, sTimeout * 1000);
 
@@ -241,6 +256,7 @@ bool Utils::WaitForModulesStable(DWORD processId, const std::vector<std::string>
 		}
 		else
 		{
+			// A module disappearing or a failed snapshot restarts the stability window.
 			stableSince = 0;
 		}
 
@@ -259,9 +275,11 @@ Binary Utils::ReadBinaryFile(const std::wstring& fileName)
 		throw std::runtime_error("Failed to open file");
 	}
 
+	// Allocate a buffer
 	const auto fileSize = static_cast<size_t>(inFile.tellg());
 	Binary fileData(fileSize);
 
+	// Read the file
 	inFile.seekg(0, std::ios::beg);
 	inFile.read(reinterpret_cast<char*>(fileData.data()), fileSize);
 	inFile.close();
@@ -284,6 +302,8 @@ bool Utils::WriteBinaryFile(const std::wstring& fileName, const Binary& data)
 	return success;
 }
 
+// Every *.dll next to the loader executable is a selectable payload, except
+// known support libraries. Sorted so the GUI and the loader agree on indices.
 std::vector<std::wstring> Utils::EnumSidecarPayloads()
 {
 	std::vector<std::wstring> out;
@@ -296,6 +316,8 @@ std::vector<std::wstring> Utils::EnumSidecarPayloads()
 
 	const std::filesystem::path exeDir = std::filesystem::path(exePath).parent_path();
 	const std::wstring pattern = (exeDir / L"*.dll").wstring();
+	// The two production payloads have dedicated product rows and URL/local
+	// fallback handling, so do not list them again as external test DLLs.
 	const wchar_t* kSupportDlls[] = {
 		L"SecureEngineSDK64.dll", L"SecureEngineSDK32.dll",
 		L"AVX2.dll", L"SSE.dll"

@@ -6067,6 +6067,10 @@ static gui::text_input  *s_recorder_name{ };
 static fixed_string< RECORDER_NAME_LENGTH > s_recorder_announced{ };
 
 static char config_name_filter( char value );
+static char recorder_name_filter( char value )
+{
+    return config_name_filter( str::to_lower( value ) );
+}
 
 static const recorder_entry_t *recorder_entry( )
 {
@@ -6543,7 +6547,7 @@ static void build_recorder( gui::tab *misc )
     s_recorder_list->set_render_on( &recorder_has_entries );
     empty->set_render_on( &recorder_no_entries );
 
-    s_recorder_name->set_filter( &config_name_filter )
+    s_recorder_name->set_filter( &recorder_name_filter )
         ->set_limit( RECORDER_NAME_LENGTH )
         ->set_tooltip( ASTRAL_XORSTR_STATIC( "Lowercase letters, digits, - and _. Saving under a name that "
                                             "exists replaces it, and a saved recording saved under a new "
@@ -7895,7 +7899,6 @@ static char lua_name_filter( char value )
         return '-';
     }
 
-    value = str::to_lower( value );
     return script::valid_name( string_view{ &value, 1 } ) ? value : 0;
 }
 
@@ -8209,6 +8212,57 @@ static void build_lua( )
 }
 
 static gui::text_input *s_config_name_input{ };
+static gui::text_input *s_visual_preset_name{ };
+static gui::list_box *s_visual_preset_picker{ };
+static char s_visual_preset_names[ configs::max_configs ][ 33 ]{ };
+static const char *s_visual_preset_labels[ configs::max_configs ]{ };
+static usize s_visual_preset_count{ };
+static usize s_visual_preset_selected{ };
+
+static void refresh_visual_presets( )
+{
+    atl::vector< char > content{ };
+    json::document document{ };
+    if ( !configs::list_visuals( content ) ||
+         !document.parse( string_view{ content.data( ), content.size( ) } ) )
+    {
+        return;
+    }
+
+    const auto entries{ document.root( )[ "configs" ] };
+    s_visual_preset_count = math::smaller( entries.size( ), configs::max_configs );
+    s_visual_preset_selected = 0;
+    for ( usize index{ }; index < s_visual_preset_count; ++index )
+    {
+        const auto name{ entries[ index ][ "name" ].as< string_view >( ) };
+        str::copy( s_visual_preset_names[ index ], sizeof( s_visual_preset_names[ index ] ), name.data( ), name.size( ) );
+        s_visual_preset_labels[ index ] = s_visual_preset_names[ index ];
+    }
+    s_visual_preset_picker->set_items( s_visual_preset_labels, s_visual_preset_count );
+}
+
+template< bool save >
+static void use_visual_preset( )
+{
+    const string_view name{ !save && s_visual_preset_selected < s_visual_preset_count
+                                ? string_view{ s_visual_preset_names[ s_visual_preset_selected ] }
+                                : s_visual_preset_name->value( ) };
+    if ( !configs::valid_name( name ) )
+    {
+        push_notification( notify_kind_t::warning, ICON_SAVE, ASTRAL_XORSTR_STATIC( "Visual presets" ),
+                           ASTRAL_XORSTR_STATIC( "Enter a preset name first" ) );
+        return;
+    }
+
+    char filename[ 33 ]{ };
+    str::copy( filename, sizeof( filename ), name.data( ), name.size( ) );
+    const bool success{ save ? g_cfg.save_visuals( filename ) : g_cfg.load_visuals( filename ) };
+    push_notification( success ? notify_kind_t::success : notify_kind_t::error, ICON_SAVE,
+                       success ? ( save ? ASTRAL_XORSTR_STATIC( "Visual preset saved" ) : ASTRAL_XORSTR_STATIC( "Visual preset loaded" ) )
+                               : ( save ? ASTRAL_XORSTR_STATIC( "Could not save visual preset" ) : ASTRAL_XORSTR_STATIC( "Could not load visual preset" ) ),
+                       filename );
+    if ( save && success ) refresh_visual_presets( );
+}
 static gui::text_input *s_menu_user_input{ };
 static gui::text_input *s_streamer_alias_input{ };
 static gui::text_input *s_ui_font_input{ };
@@ -8543,11 +8597,6 @@ static const char *no_configs_text( )
 
 static char config_name_filter( char value )
 {
-    if ( value >= 'A' && value <= 'Z' )
-    {
-        return static_cast< char >( value - 'A' + 'a' );
-    }
-
     if ( value == ' ' )
     {
         return '-';
@@ -8997,6 +9046,19 @@ static void build_settings( )
         ->set_tooltip( ASTRAL_XORSTR_STATIC( "Saves the current settings under this name. Leave it "
                                             "empty to overwrite the selected config." ) )
         ->set_keywords( ASTRAL_XORSTR_STATIC( "config save load preset" ) );
+
+    auto *visual_presets{ general->add_group( ICON_SAVE, ASTRAL_XORSTR_STATIC( "Visual presets" ),
+                                             gui::column_t::right ) };
+    s_visual_preset_name = visual_presets->add< gui::text_input >( ASTRAL_XORSTR_STATIC( "Preset name" ) );
+    s_visual_preset_name->set_filter( &config_name_filter )->set_limit( 32 )
+        ->set_tooltip( ASTRAL_XORSTR_STATIC( "Name the preset to save. Saving replaces a preset with the same name." ) );
+    s_visual_preset_name->add_module< gui::button >( ASTRAL_XORSTR_STATIC( "Save" ), &use_visual_preset< true > );
+    s_visual_preset_picker = visual_presets->add< gui::list_box >( s_visual_preset_labels, s_visual_preset_count,
+                                                                  &s_visual_preset_selected );
+    auto *visual_actions{ visual_presets->add< gui::label >( ASTRAL_XORSTR_STATIC( "Actions" ), nullptr ) };
+    visual_actions->add_module< gui::button >( ASTRAL_XORSTR_STATIC( "Load" ), &use_visual_preset< false > );
+    visual_actions->add_module< gui::button >( ASTRAL_XORSTR_STATIC( "Refresh" ), &refresh_visual_presets );
+    refresh_visual_presets( );
 
     gui::group_box *runtime{ general->add_group( ICON_SETTINGS, ASTRAL_XORSTR_STATIC( "Runtime" ),
                                                  gui::column_t::right ) };

@@ -70,7 +70,8 @@ namespace script
 
         for ( const char value : name )
         {
-            if ( !( value >= 'a' && value <= 'z' ) && !str::is_digit( value ) && value != '-' && value != '_' )
+            const char letter{ str::to_lower( value ) };
+            if ( !( letter >= 'a' && letter <= 'z' ) && !str::is_digit( value ) && value != '-' && value != '_' )
             {
                 return false;
             }
@@ -78,6 +79,10 @@ namespace script
 
         char stem_text[ 4 ]{ };
         str::copy( stem_text, sizeof( stem_text ), name.data( ), name.size( ) < 3 ? name.size( ) : 3 );
+        for ( char &c : stem_text )
+        {
+            c = str::to_lower( c );
+        }
 
         const hash_t stem{ HASH_RT( stem_text ) };
         const bool   device{ ( name.size( ) == 3 && ( stem == HASH_CT( "con" ) || stem == HASH_CT( "prn" ) ||
@@ -543,7 +548,7 @@ namespace script
                 {
                     for ( instance_t &instance : this->m_instances )
                     {
-                        if ( instance.m_state && instance.m_name.view( ) == request.m_name.view( ) )
+                        if ( instance.m_state && instance.m_name.view( ).equals_ignore_case( request.m_name.view( ) ) )
                         {
                             this->unload( instance );
                         }
@@ -561,7 +566,7 @@ namespace script
     {
         for ( instance_t &instance : this->m_instances )
         {
-            if ( instance.m_state && instance.m_name.view( ) == name )
+            if ( instance.m_state && instance.m_name.view( ).equals_ignore_case( name ) )
             {
                 this->unload( instance );
             }
@@ -784,7 +789,7 @@ namespace script
 
         for ( usize index{ }; index < this->m_loaded_count; ++index )
         {
-            if ( this->m_loaded[ index ].view( ) == name )
+            if ( this->m_loaded[ index ].view( ).equals_ignore_case( name ) )
             {
                 return true;
             }
@@ -950,7 +955,8 @@ namespace script
         do
         {
             const usize length{ str::length( found.cFileName ) };
-            if ( length < 5 || !str::ends_with( found.cFileName, length, ASTRAL_XORWSTR( L".lua" ).get( ), 4 ) )
+            if ( ( found.dwFileAttributes & 0x10 ) || length < 5 ||
+                 !str::equals_ignore_case( found.cFileName + length - 4, ASTRAL_XORWSTR( L".lua" ).get( ) ) )
             {
                 continue;
             }

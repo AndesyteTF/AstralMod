@@ -114,8 +114,8 @@ bool Font::finishSetup() {
     m_descent = fm.descent * m_scale;
 
     D3D11_TEXTURE2D_DESC td = {};
-    td.Width = (UINT)m_atlasW;
-    td.Height = (UINT)m_atlasH;
+    td.Width = (UINT)m_astralW;
+    td.Height = (UINT)m_astralH;
     td.MipLevels = 1;
     td.ArraySize = 1;
     td.Format = DXGI_FORMAT_R8_UNORM;
@@ -123,22 +123,22 @@ bool Font::finishSetup() {
     td.Usage = D3D11_USAGE_DEFAULT;
     td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 
-    std::vector<uint8_t> zero((size_t)m_atlasW * m_atlasH, 0);
+    std::vector<uint8_t> zero((size_t)m_astralW * m_astralH, 0);
     D3D11_SUBRESOURCE_DATA sd = {};
     sd.pSysMem = zero.data();
-    sd.SysMemPitch = (UINT)m_atlasW;
+    sd.SysMemPitch = (UINT)m_astralW;
 
     if (FAILED(m_dev->CreateTexture2D(&td, &sd, &m_tex))) return false;
     return SUCCEEDED(m_dev->CreateShaderResourceView(m_tex, nullptr, &m_srv));
 }
 
 bool Font::pack(int w, int h, int& outX, int& outY) {
-    if (m_penX + w + 1 > m_atlasW) {
+    if (m_penX + w + 1 > m_astralW) {
         m_penX = 1;
         m_penY += m_rowH + 1;
         m_rowH = 0;
     }
-    if (m_penY + h + 1 > m_atlasH) return false;
+    if (m_penY + h + 1 > m_astralH) return false;
     outX = m_penX;
     outY = m_penY;
     m_penX += w + 1;
@@ -202,10 +202,10 @@ const Glyph* Font::glyph(uint32_t codepoint) {
                 int ax = 0, ay = 0;
                 if (pack(w, h, ax, ay)) {
                     upload(ax, ay, w, h, gray);
-                    g.u0 = (float)ax / m_atlasW;
-                    g.v0 = (float)ay / m_atlasH;
-                    g.u1 = (float)(ax + w) / m_atlasW;
-                    g.v1 = (float)(ay + h) / m_atlasH;
+                    g.u0 = (float)ax / m_astralW;
+                    g.v0 = (float)ay / m_astralH;
+                    g.u1 = (float)(ax + w) / m_astralW;
+                    g.v1 = (float)(ay + h) / m_astralH;
                     g.w = (float)w;
                     g.h = (float)h;
                     g.bearingX = (float)bounds.left;

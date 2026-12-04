@@ -58,6 +58,7 @@ LaunchInfo GetLaunchInfo()
 
     LocalFree(szArglist);
 
+    // Restore or persist the cache setting
     if (!cacheSet)
     {
         info.Cache = Utils::GetSetting("CacheBuild", false);
@@ -73,11 +74,12 @@ LaunchInfo GetLaunchInfo()
 
 
 static const int kMargin = 26;
-static const int kMaxPanelW = 520;
-static const int kMaxPanelH = 336;
+static const int kMaxPanelW = 580;
+static const int kMaxPanelH = 470;
 
 namespace
 {
+	// ANSI XorStr + widen: the wide XorStrW template trips an MSVC ICE.
 	const wchar_t* WindowTitle()
 	{
 		static const std::string s = XorStr("Framework Unified Loader");
@@ -87,6 +89,7 @@ namespace
 }
 static const float kBarHeight = app::kTitleBarHeight;
 
+// Discord rich presence preset (see DiscordRpc.h).
 static const char* kRpcAppId = "1569420474130374656";
 
 struct AppState {
@@ -97,6 +100,7 @@ struct AppState {
     ui::Input input;
     bool prevDown = false;
 
+    // Per-frame keyboard events collected by WndProc between frames.
     std::string pendingText;
     bool pendingBackspace = false;
     bool pendingEnter = false;
@@ -196,6 +200,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             if (wParam == VK_BACK) gs->pendingBackspace = true;
             else if (wParam == VK_RETURN) gs->pendingEnter = true;
             else if (wParam == VK_ESCAPE) {
+                // While a text field is focused the escape belongs to it
+                // (defocuses instead of closing the window).
                 if (ui::textFieldFocused()) gs->pendingEscape = true;
                 else gs->app.requestClose();
             } else if (wParam == 'V' && (GetKeyState(VK_CONTROL) & 0x8000)) {
@@ -224,6 +230,8 @@ static void applyDrag(HWND hwnd) {
                  SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+// Liveness probe for the PID the module confirmed from: a crashed inject
+// attempt must not be mistaken for a successful hand-off.
 static bool IsProcessAlive(unsigned long pid)
 {
     if (!pid) { return false; }
@@ -248,18 +256,21 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdline, int)
         Log::Info("Framework build: {}", __TIMESTAMP__);
     }
 
+    // Apparently people are still using Windows 7 in 2023...
     if (!IsWindows8OrGreater())
     {
         MessageBoxA(nullptr, "Your Windows version is no longer supported!\nPlease upgrade to Windows 8 or above.", "Outdated OS", MB_OK | MB_ICONWARNING);
         return EXIT_FAILURE;
     }
 
+    // Check privileges
     if (!Utils::IsElevated())
     {
         MessageBoxA(nullptr, XorStr("Please restart Framework Unified Loader as administrator!").c_str(), XorStr("Missing elevation").c_str(), MB_OK | MB_ICONWARNING);
         return EXIT_FAILURE;
     }
 
+    // Warn about non-default launch arguments
     if (launchInfo.NoBypass)
         MessageBoxA(nullptr,
                     "Running without the VACSAFE module (-nobypass).\n"
@@ -270,6 +281,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdline, int)
     if (!launchInfo.URL.empty())
         MessageBoxA(nullptr, "Custom URL Set, This is for development use at your own risk", "Custom URL", MB_OK | MB_ICONWARNING);
 
+    // -secure and -nobypass are mutually exclusive bypass modes.
     if (launchInfo.Secure && launchInfo.NoBypass)
     {
         MessageBoxA(nullptr, "-secure and -nobypass cannot be used together.\nChoose one VACSAFE mode.",
@@ -277,6 +289,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdline, int)
         return EXIT_FAILURE;
     }
 
+    // Anti-debug / PEB hardening. No anti-VM (the loader must run on Shadow).
     Security::Init();
     Log::Info("Loader: security initialized");
 
@@ -308,10 +321,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdline, int)
         if (argAfter(L"-shot", value)) state.shotPath = value;
         if (argAfter(L"-t", value)) state.shotTime = (float)_wtof(value.c_str());
     }
+    // -inject auto-launches on startup. Like -offline it skips the login screen
+    // (falls back to login if the user has never logged in before).
     const bool autoInject = cl.find(L"-inject") != std::wstring::npos;
     if (autoInject) launchInfo.Offline = true;
     const bool forceHover = cl.find(L"-hover") != std::wstring::npos;
 
+    // Background self-update check (skipped in headless capture mode)
     std::thread updaterThread;
     if (!launchInfo.Cache && !headless)
     {
@@ -359,6 +375,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdline, int)
 
     if (!headless) {
         ShowWindow(hwnd, SW_SHOW);
+        // Re-assert the always-on-top state: some compositors drop it around
+        // ShowWindow, and TF2 itself may try to regain focus. Bringing the
+        // loader back to the top keeps it visible over the game overlay.
         SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
     if (autoInject && !headless) state.app.autoStart();
@@ -393,6 +412,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdline, int)
         frameInput.released = !state.input.down && state.prevDown;
         state.prevDown = state.input.down;
 
+        // Fold per-frame keyboard events into the input snapshot.
         frameInput.text = std::move(state.pendingText);
         state.pendingText.clear();
         frameInput.backspace = state.pendingBackspace;
@@ -431,6 +451,12 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdline, int)
 
     timeEndPeriod(1);
 
+    // The injected module asks for the Discord profile the first time its menu
+    // opens, which is normally long AFTER the loader window faded out and the
+    // game finished booting - and the inject flow may have retried into a fresh
+    // game process after an earlier attempt crashed. Hide the window and keep
+    // the bridge serving every module instance until the module confirms it is
+    // using the profile (the "I got the info and I'm using it now!" ack).
     if (!headless && ProfileBridge::Active()) {
         Log::Info("Loader: window closed - keeping the profile bridge alive for the module");
         ShowWindow(hwnd, SW_HIDE);
@@ -439,10 +465,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdline, int)
         unsigned long claimed = 0;
         ULONGLONG claimedAt = 0;
         bool sawGame = Utils::FindProcess("tf_win64.exe") != 0;
-        const ULONGLONG bridgeDeadline = GetTickCount64() + 3600000; 
+        const ULONGLONG bridgeDeadline = GetTickCount64() + 3600000; // one hour hard cap
         while (ProfileBridge::Active() && GetTickCount64() < bridgeDeadline) {
             const ULONGLONG now = GetTickCount64();
 
+            // The module confirmed the hand-off. Give the confirming process a
+            // short grace period: a crashed inject attempt confirms and dies
+            // within seconds, and the next attempt must still get the profile.
             const unsigned long confirmed = ProfileBridge::ClaimedPid();
             if (confirmed != 0 && confirmed != claimed) {
                 claimed = confirmed;
@@ -454,9 +483,12 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdline, int)
                               claimed);
                     break;
                 }
+                // The confirming game died (inject retry); await the next ack.
                 claimed = 0;
             }
 
+            // The game exiting means no module will ever ask for the profile.
+            // (Before it first appears the inject flow may still be launching it.)
             const bool gameAlive = Utils::FindProcess("tf_win64.exe") != 0;
             if (gameAlive) {
                 sawGame = true;
@@ -481,6 +513,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdline, int)
     if (updaterThread.joinable()) updaterThread.join();
     Loader::ApplyPendingUpdate();
 
+    // Hide debug console
     if (launchInfo.Debug) { Utils::HideConsole(); }
     CoUninitialize();
     return 0;

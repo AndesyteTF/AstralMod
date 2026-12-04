@@ -798,7 +798,7 @@ bool Loader::Load(const LaunchInfo& launchInfo, const Loader::PhaseCallback& onP
 
 		// Inject the binary
 		Log::Info("Manual mapping {:d} bytes...", binary.size());
-		const bool injected = MM::Inject(hGame, binary);
+		const bool injected = MM::Inject(hGame, binary, nullptr, launchInfo.HijackThread);
 		CloseHandle(hGame);
 
 		if (!injected)

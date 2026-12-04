@@ -52,6 +52,8 @@ void Assets::load(ID3D11Device* dev) {
     if (!tryLoad(dev, dir + L"\\assets\\splash.png", splash))
         loadResourceImage(dev, IDR_SPLASH, splash);
 
+    // Use the new square Astral artwork for the in-app brand mark. The ICO is
+    // still used by Windows for the executable/window icon.
     if (!tryLoad(dev, dir + L"\\assets\\logo.png", framework))
         loadResourceImage(dev, IDR_ART_LOGO, framework);
 

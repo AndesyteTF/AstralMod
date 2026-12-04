@@ -20,6 +20,8 @@ class Log
 	inline static LogLevel Level = LogLevel::Debug;
 	inline static std::ofstream File;
 
+	// File logging is opt-in: the loader only writes AstralMod.log when it is
+	// started with -debug. Without it everything stays in-memory/console.
 	inline static bool FileEnabled = false;
 
 	static std::string GetTimeStamp()
@@ -38,6 +40,7 @@ class Log
 	{
 		if (!FileEnabled) { return File; }
 
+		// Open the log file next to the executable once
 		if (!File.is_open())
 		{
 			WCHAR path[MAX_PATH];
@@ -82,6 +85,7 @@ public:
 		Level = level;
 	}
 
+	// Enables/disables writing to AstralMod.log (only when run with -debug).
 	static void EnableFileLogging(bool enabled)
 	{
 		FileEnabled = enabled;

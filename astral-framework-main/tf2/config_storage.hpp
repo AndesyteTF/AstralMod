@@ -21,6 +21,9 @@ namespace configs
     };
 
     bool               valid_name( string_view name );
+    bool               read_visuals( const char *name, atl::vector< char > &output );
+    bool               write_visuals( const char *name, string_view input );
+    bool               list_visuals( atl::vector< char > &output );
     bool               transfer( action operation, const char *name, string_view input, atl::vector< char > &output );
     void               startup( );
     bool               request( action operation, string_view name );

@@ -2256,6 +2256,8 @@ public:
 
     bool load( const char *name = "default" );
     bool save( const char *name = "default" );
+    bool load_visuals( const char *name );
+    bool save_visuals( const char *name );
 
     cham_profile_t &previewed_chams( )
     {

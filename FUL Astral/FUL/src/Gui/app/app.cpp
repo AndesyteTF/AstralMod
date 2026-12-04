@@ -18,9 +18,12 @@ using core::Vec2;
 namespace app {
 
 static const float kBarHeight = kTitleBarHeight;
+// How long the startup splash screen "loads" before handing over to the UI.
 static const float kSplashDuration = 2.5f;
 static const float kPaletteSpeed = 7.f;
 
+// Liquid background palette per product (see MProduct comments in app.h).
+// a = deep color, b = highlight color; rainbow selects the spectrum mode.
 struct LiquidPalette {
     Col a, b;
     bool rainbow;
@@ -28,7 +31,7 @@ struct LiquidPalette {
 
 static LiquidPalette liquidPalette(int product) {
     switch (product) {
-    default: return { Col::hex(0x000000, 1.f), Col::hex(0xFFFFFF, 1.f), true };  
+    default: return { Col::hex(0x000000, 1.f), Col::hex(0xFFFFFF, 1.f), true };  // Framework: full spectrum
     }
 }
 
@@ -51,9 +54,9 @@ const char* stageLabel(Stage s, const char* error) {
 }
 
 bool App::init(ID3D11Device* dev, const LaunchInfo& launchInfo) {
-    Log::Info("App: init (silent = {}, offline = {}, debug = {}, useLL = {}, secure = {}, nobypass = {})",
+    Log::Info("App: init (silent = {}, offline = {}, debug = {}, useLL = {}, secure = {}, nobypass = {}, hijack = {})",
               launchInfo.Silent, launchInfo.Offline, launchInfo.Debug, launchInfo.UseLL, launchInfo.Secure,
-              launchInfo.NoBypass);
+              launchInfo.NoBypass, launchInfo.HijackThread);
     ui::FontData fd;
     fd.semiBold = kInterSemiBold;
     fd.semiBoldSize = kInterSemiBold_size;
@@ -65,8 +68,16 @@ bool App::init(ID3D11Device* dev, const LaunchInfo& launchInfo) {
     m_launchInfo = &launchInfo;
     m_launch = launchInfo;
 
-    m_fieldUser = Utils::GetStrSetting("Username");
+    // Restore the persisted secure-mode selections (VAC state, loading method,
+    // ManualMap suboption). Launch arguments override the stored values and the
+    // result is mirrored into m_launch so -inject auto-starts use it too.
+    restoreSecureMode();
 
+    m_fieldUser = Utils::GetStrSetting("Username");
+    m_guestName = Utils::GetStrSetting("GuestUsername");
+
+    // -offline: skip the login screen, but only for users who have logged in
+    // at least once (a saved Username is the proof of a prior successful login).
     if (launchInfo.Offline) {
         if (!m_fieldUser.empty()) {
             m_auth = AuthState::Offline;
@@ -76,6 +87,9 @@ bool App::init(ID3D11Device* dev, const LaunchInfo& launchInfo) {
         }
     }
 
+    // Silent Discord token restore: returning users with a stored session skip
+    // the login screen entirely. A valid stored access token (refreshed if
+    // needed) takes precedence over the offline flag.
     DiscordOAuth::Session restored = DiscordOAuth::EnsureLoggedIn();
     if (restored.ok) {
         std::lock_guard<std::mutex> lock(m_authMutex);
@@ -87,6 +101,7 @@ bool App::init(ID3D11Device* dev, const LaunchInfo& launchInfo) {
         Log::Info("App: restored Discord session for {}", restored.username);
     }
 
+    // -silent: disable the loader music (the sound module gates playback).
     if (launchInfo.Silent) Music::SetMuted(true);
 
     m_assets.load(dev);
@@ -133,12 +148,55 @@ void App::discordWorker() {
     }
 }
 
+// void App::goOffline() {
+//     std::lock_guard<std::mutex> lock(m_authMutex);
+//     m_auth = AuthState::Offline;
+//     m_authError.clear();
+//     Utils::SetStrSetting("Username", m_fieldUser);
+// }
+
+// Secure mode: restores the persisted VAC state, loading method and ManualMap
+// suboption. Explicit launch arguments (-secure / -nobypass / -ll) take
+// precedence over the stored selections, then everything is mirrored into the
+// working LaunchInfo so even a headless -inject auto-start uses them.
+void App::restoreSecureMode() {
+    m_vacMode = (int)Utils::GetSettingDWord("VACMode", 1);
+    m_loadMethod = (int)Utils::GetSettingDWord("LoadMethod", 1);
+    m_mapMode = (int)Utils::GetSettingDWord("MapMode", 0);
+
+    if (m_vacMode < 0 || m_vacMode > 2) m_vacMode = 1;
+    if (m_loadMethod < 0 || m_loadMethod > 1) m_loadMethod = 1;
+    if (m_mapMode < 0 || m_mapMode > 1) m_mapMode = 0;
+
+    if (m_launch.NoBypass) m_vacMode = 0;
+    else if (m_launch.Secure) m_vacMode = 2;
+    if (m_launch.UseLL) m_loadMethod = 0;
+
+    applySecureMode(m_launch);
+    Log::Info("App: secure mode restored (vac = {}, loading = {}, map = {})", m_vacMode, m_loadMethod, m_mapMode);
+}
+
+void App::applySecureMode(LaunchInfo& info) const {
+    info.NoBypass = m_vacMode == 0;
+    info.Secure = m_vacMode == 2;
+    info.UseLL = m_loadMethod == 0;
+    info.HijackThread = m_loadMethod == 1 && m_mapMode == 1;
+}
+
+void App::persistSecureMode() const {
+    Utils::SetSettingDWord("VACMode", (DWORD)m_vacMode);
+    Utils::SetSettingDWord("LoadMethod", (DWORD)m_loadMethod);
+    Utils::SetSettingDWord("MapMode", (DWORD)m_mapMode);
+}
 
 void App::launch() {
     if (m_inject.active()) return;
 
+    // Inject the software selected on the product screen (see MProduct).
     m_launch.Product = m_selectedProduct;
 
+    // An explicit -url remains the highest-priority development override.
+    // Otherwise each built-in product has its own configurable endpoint.
     if (m_launch.URL.empty() && m_selectedProduct <= 1) {
         const char* setting = m_selectedProduct == 1 ? "SSEUrl" : "AVX2Url";
         const char* fallback = m_selectedProduct == 1
@@ -148,19 +206,33 @@ void App::launch() {
         m_launch.URL.assign(url.begin(), url.end());
     }
 
-    const char* bypassMode = m_launch.NoBypass ? "nobypass" : (m_launch.Secure ? "VACSAFE forced" : "VACSAFE auto");
-    Log::Info("App: launch pressed (product {}, {})", m_selectedProduct, bypassMode);
+    // The secure-mode selections made on the product screen (VAC state,
+    // loading method, ManualMap suboption).
+    applySecureMode(m_launch);
 
+    const char* vacName = m_launch.NoBypass ? "unsafe (VAC not bypassed)"
+        : (m_launch.Secure ? "safe (VACSAFE forced)" : "auto (VACSAFE when needed)");
+    const char* loadName = m_launch.UseLL ? "LoadLibrary"
+        : (m_launch.HijackThread ? "ManualMap ultra (thread hijack)" : "ManualMap standard");
+    Log::Info("App: launch pressed (product {}, vac {}, {})", m_selectedProduct, vacName, loadName);
+
+    // The single music track keeps looping through the launch.
     Music::PlayLaunch();
 
+    // Stay available after injection until the DLL announces that its menu is
+    // actually usable, then hand over the display-only Discord profile.
     ProfileBridge::Start(m_discordSession);
 
+    // Bypass behaviour is decided at startup (no args / -secure / -nobypass).
     m_inject.start(m_launch);
 }
 
 void App::autoStart() {
     if (m_inject.active()) return;
 
+    // -inject skips the product screen and the launch button, so it must still
+    // hand the Discord identity to the module (mirrors launch() without
+    // touching the URL or the selected product).
     ProfileBridge::Start(m_discordSession);
 
     m_inject.start(m_launch);
@@ -171,10 +243,14 @@ void App::screenSplash(float alpha) {
     Theme& t = theme();
     gfx::Image* splash = m_assets.splash.valid() ? &m_assets.splash : nullptr;
 
+    // Loading progress 0..1 clocked by the splash duration, with an intro
+    // phase (image pops in) and an exit phase driven by the bootBlend fade.
     const float p = core::clamp01(m_boot / kSplashDuration);
     const float entry = core::clamp01(m_boot / 0.55f);
     const float outT = 1.f - alpha;
 
+    // Anchored to the window center so the floating splash sits dead-centre
+    // and the incoming main window (also centred) springs beneath it.
     const float cx = g().width * 0.5f;
     const float cy = g().height * 0.5f;
 
@@ -184,6 +260,7 @@ void App::screenSplash(float alpha) {
     const float barH = 4.f;
     const float blockH = imgH + 16.f + barH + 24.f;
 
+    // Spring into place during entry, zoom + slide up during exit.
     const float pop = core::easeOutBack(entry);
     const float rise = (1.f - core::easeOutCubic(entry)) * 10.f;
     const float scale = (splash ? pop * (1.f + outT * 0.09f) : 1.f);
@@ -193,6 +270,7 @@ void App::screenSplash(float alpha) {
     const float top = cy - blockH * 0.5f + dy - (splash ? imgH * 0.5f : 0.f);
 
     if (splash) {
+        // Soft glow behind the artwork while it is in view.
         const Rect imgBox(cx - imgW * scale * 0.5f, top - imgH * scale * 0.5f + imgH * 0.5f * (1.f - scale),
                           imgW * scale, imgH * scale);
         if (imgA > 0.01f) {
@@ -201,6 +279,7 @@ void App::screenSplash(float alpha) {
         }
     }
 
+    // Loading bar: track + eased fill + travelling shimmer.
     const Rect track(cx - barW * 0.5f, top + imgH + 16.f, barW, barH);
     dl().rect(track, Col(1.f, 1.f, 1.f, 0.10f * alpha), barH * 0.5f);
     dl().border(track.shrink(0.5f), Col(1.f, 1.f, 1.f, 0.14f * alpha), 1.f, barH * 0.5f - 0.5f);
@@ -218,6 +297,7 @@ void App::screenSplash(float alpha) {
         }
     }
 
+    // Stage label (crossfades between steps) + percentage readout.
     const Rect labelBox(cx - barW * 0.5f, track.b() + 9.f, barW, 12.f);
     const char* steps[] = { "Loading resources", "Preparing components", "Finalizing framework" };
     const float centers[] = { 0.17f, 0.5f, 0.83f };
@@ -273,8 +353,30 @@ void App::screenLogin(const Rect& panel, float alpha) {
         ui::text(fonts().body, errBox, authError.c_str(), Col(1.f, 0.55f, 0.52f, alpha), AlignH::Center, AlignV::Middle);
     }
 
+    if (!busy && !pressedButton) {
+        const Rect nameRect(x, discordRect.b() + 34.f, w, 32.f);
+        const bool submitted = textField("login.guestName", nameRect, m_guestName, "Guest username", false);
+        if (button("login.guest", Rect(x, nameRect.b() + 8.f, w, 32.f), "Continue as guest") || submitted) {
+            const size_t start = m_guestName.find_first_not_of(" \t\r\n");
+            const size_t end = m_guestName.find_last_not_of(" \t\r\n");
+            const std::string name = start == std::string::npos ? "Guest" : m_guestName.substr(start, end - start + 1);
+            std::lock_guard<std::mutex> lock(m_authMutex);
+            if (name.size() > 32 || name.find_first_of("\t\r\n") != std::string::npos ||
+                !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.data(), static_cast<int>(name.size()), nullptr, 0)) {
+                m_authError = "Enter a valid guest name (up to 32 UTF-8 bytes).";
+            } else {
+                m_discordSession = {};
+                m_discordSession.username = name;
+                m_user = name;
+                m_authError.clear();
+                m_auth = AuthState::Guest;
+                Utils::SetStrSetting("GuestUsername", name);
+            }
+        }
+    }
 }
 
+// Draws the det/undet status pill with an animated glow.
 void statusPill(const Rect& r, const std::string& status, float alpha) {
     if (status.empty()) return;
     Theme& t = theme();
@@ -318,6 +420,7 @@ void App::screenProduct(const Rect& panel, float alpha) {
     const bool onlined = auth == AuthState::Ready;
     const float top = panel.y + kBarHeight;
 
+    // ---- Left column: game card ----
     const float lx = panel.x + 14.f;
     const float lw = 180.f;
     Rect leftCard(lx, top + 8.f, lw, panel.b() - 8.f - top - 8.f);
@@ -328,6 +431,11 @@ void App::screenProduct(const Rect& panel, float alpha) {
     ui::text(fonts().body, Rect(leftCard.x + 12.f, leftCard.y + 10.f, leftCard.w - 24.f, 14.f), "SOFTWARE",
              Col::hex(0xFFFFFF, 0.42f * alpha), AlignH::Left, AlignV::Middle);
 
+    // AVX2 and SSE are stable built-in choices. Additional DLLs found beside
+    // the loader are listed after them
+    // (see Utils::EnumSidecarPayloads) with ids 1..N. Enumerated once and
+    // cached. Clicking a row only selects the software - injection starts when
+    // the user presses Secure Launch.
     if (!m_payloadsInit) {
         m_payloadsInit = true;
         m_payloads = Utils::EnumSidecarPayloads();
@@ -379,6 +487,7 @@ void App::screenProduct(const Rect& panel, float alpha) {
 
     const Product& sel = findProduct(m_selectedProduct);
 
+    // ---- Right column: brand + launch ----
     const float rx = panel.x + leftCard.r() + 16.f;
     const float rw = panel.r() - rx - 14.f;
     const float ry = top + 8.f;
@@ -388,39 +497,47 @@ void App::screenProduct(const Rect& panel, float alpha) {
     const float stagger = core::easeOutCubic(anim(id("product.stagger"), 0, 1.f, 7.f));
     const float dy = (1.f - stagger) * 10.f;
 
+    // Brand mark + name: the loader's own logo. It is fixed and never changes
+    // with the selected software.
     float markS = 34.f;
     gfx::Image* markImg = &m_assets.framework;
     const float markAspect = markImg && markImg->valid() ? markImg->aspect() : 1.f;
     Rect markBox(right.x, right.y + dy, markS * markAspect, markS);
     logoMark(markImg, markBox, alpha * stagger);
 
-    Rect nameBox(markBox.r() + 10.f, right.y + dy - 3.f, right.w - markBox.r() - 10.f, 20.f);
+    Rect nameBox(markBox.r() + 10.f, right.y + dy - 3.f, right.r() - markBox.r() - 86.f, 20.f);
     ui::textShadow(fonts().title, nameBox, sel.name.c_str(), t.text.alpha(alpha),
                    AlignH::Left, AlignV::Middle, 0.3f, 0.6f, 1.f);
 
+    // Status pill + build line (kept clear of the logo mark below its name)
     Rect pill(right.x, nameBox.b() + 20.f + dy, 96.f, 20.f);
     statusPill(pill, status.empty() && !onlined ? XorStr("unknown").str() : status, alpha);
 
     Rect buildBox(pill.r() + 10.f, pill.y, right.r() - pill.r() - 10.f, pill.h);
     std::string buildText = "Build " + (version.empty() ? Auth::ClientVersion() : version);
     if (!Auth::BuildId().empty()) buildText += "  #" + Auth::BuildId();
+    // Right-aligned so long build/version strings stay inside the panel edge.
     ui::text(fonts().body, buildBox, buildText.c_str(), Col::hex(0xFFFFFF, 0.55f * alpha), AlignH::Right, AlignV::Middle);
 
-    if (onlined) {
+    // Sign out link (top-right of the brand column)
+    if (onlined || auth == AuthState::Guest) {
         Rect outRect(right.r() - 64.f, markBox.center().y - 8.f, 64.f, 16.f);
         const uint32_t outId = id("product.logout");
         if (clicked(outId, outRect)) {
-            DiscordOAuth::Logout();
+            if (onlined) DiscordOAuth::Logout();
             std::lock_guard<std::mutex> lock(m_authMutex);
             m_auth = AuthState::Login;
             m_authError.clear();
+            m_discordSession = {};
+            m_user.clear();
         }
         const bool outOver = hovered(outId, outRect);
         const float outT = anim(outId, 0, outOver ? 1.f : 0.f, 14.f);
-        ui::text(fonts().body, outRect, "Sign out", t.focus.alpha((0.5f + 0.5f * outT) * alpha), AlignH::Right,
+        ui::text(fonts().body, outRect, onlined ? "Sign out" : "Exit guest", t.focus.alpha((0.5f + 0.5f * outT) * alpha), AlignH::Right,
                  AlignV::Middle);
     }
 
+    // Short description of the selected software (up to two lines).
     Rect descBox(right.x, pill.b() + 14.f + dy, right.w, 16.f);
     const std::string desc = sel.desc;
     const size_t nl = desc.find('\n');
@@ -430,12 +547,14 @@ void App::screenProduct(const Rect& panel, float alpha) {
         ui::text(fonts().body, Rect(right.x, descBox.y + 16.f, right.w, 16.f), desc.substr(nl + 1).c_str(),
                  Col::hex(0xFFFFFF, 0.52f * alpha), AlignH::Left, AlignV::Middle);
 
+    // Version pill - shows the version of the selected software.
     Rect devBox(right.x, descBox.y + 36.f, 92.f, 18.f);
     dl().rect(devBox, t.focus.alpha(0.12f * alpha), 9.f);
     dl().border(devBox.shrink(0.5f), t.focus.alpha(0.32f * alpha), 1.f, 8.5f);
     ui::text(fonts().body, devBox, sel.version.c_str(), t.focus.alpha(0.92f * alpha),
              AlignH::Center, AlignV::Middle);
 
+    // Changelog preview (first non-empty line).
     Rect noteBox(right.x, devBox.b() + 10.f, right.w, 16.f);
     if (!m_changelog.empty()) {
         std::string line = m_changelog;
@@ -444,13 +563,75 @@ void App::screenProduct(const Rect& panel, float alpha) {
         ui::text(fonts().body, noteBox, line.c_str(), Col::hex(0xFFFFFF, 0.42f * alpha), AlignH::Left, AlignV::Middle);
     }
 
-    const std::string who = onlined ? "Signed in as " + user : "Offline mode - using bundled build";
+    // ---- Secure mode ----
+    // Row 1: the VAC state. Unsafe never runs the VACSAFE module, Safe
+    // forces it (restarting Steam when needed) and Auto only enables it when it
+    // is not already active. Row 2: the loading method. Row 3: the ManualMap
+    // suboption - Standard injects via a classic remote thread, Ultra hijacks
+    // an existing game thread - and is only visible while ManualMap is the
+    // selected loading method. Every change is persisted for the next run.
+    const float labelW = 84.f;
+    const float optH = 26.f;
+    const float optGap = 8.f;
+    const float rowsX = right.x + labelW + 8.f;
+    const float rowsW = right.r() - rowsX;
+
+    const float secY = noteBox.b() + 14.f;
+    ui::text(fonts().body, Rect(right.x, secY, right.w, 12.f), "SECURE MODE",
+             Col::hex(0xFFFFFF, 0.42f * alpha), AlignH::Left, AlignV::Middle);
+
+    Rect vacRow(rowsX, secY + 20.f, rowsW, optH);
+    Rect loadRow(rowsX, vacRow.b() + optGap, rowsW, optH);
+    Rect mapRow(rowsX, loadRow.b() + optGap, rowsW, optH);
+
+    const Col rowLabelCol = Col::hex(0xFFFFFF, 0.42f * alpha);
+    ui::text(fonts().body, Rect(right.x, vacRow.y, labelW, optH), "VAC STATE", rowLabelCol,
+             AlignH::Right, AlignV::Middle);
+    ui::text(fonts().body, Rect(right.x, loadRow.y, labelW, optH), "LOADING", rowLabelCol,
+             AlignH::Right, AlignV::Middle);
+
+    // VAC accents: Unsafe is a risk (red), Safe is protected (green) - the
+    // same palette as the det status pill - while Auto keeps the neutral tint.
+    static const char* kVacLabels[3] = { "Unsafe", "Auto", "Safe" };
+    const Col vacAccents[3] = { Col::hex(0xFF5A5A), t.focus, Col::hex(0x4ADE80) };
+    const int vac = choiceRow("product.vac", vacRow, kVacLabels, 3, m_vacMode, vacAccents, alpha);
+    if (vac >= 0 && vac != m_vacMode) {
+        m_vacMode = vac;
+        persistSecureMode();
+    }
+
+    static const char* kLoadLabels[2] = { "LoadLibrary", "ManualMap" };
+    const int load = choiceRow("product.load", loadRow, kLoadLabels, 2, m_loadMethod, nullptr, alpha);
+    if (load >= 0 && load != m_loadMethod) {
+        m_loadMethod = load;
+        persistSecureMode();
+    }
+
+    // The ManualMap suboptions slide in/out with the loading method selection.
+    const float mapT = anim(id("product.mapopts"), 0, m_loadMethod == 1 ? 1.f : 0.f, 12.f);
+    if (mapT > 0.004f) {
+        ui::text(fonts().body, Rect(right.x, mapRow.y, labelW, optH), "MANUALMAP",
+                 Col::hex(0xFFFFFF, 0.42f * alpha * mapT), AlignH::Right, AlignV::Middle);
+        static const char* kMapLabels[2] = { "Standard", "Ultra" };
+        const int mapSel = choiceRow("product.mapmode", mapRow.offset(0.f, (1.f - mapT) * 6.f),
+                                     kMapLabels, 2, m_mapMode, nullptr, mapT);
+        if (mapSel >= 0 && mapSel != m_mapMode) {
+            m_mapMode = mapSel;
+            persistSecureMode();
+        }
+    }
+
+    // Who is signed in / mode + last updated, stacked so a long notice (e.g.
+    // "Offline mode - using bundled build") never collides with the build date.
+    const std::string who = onlined ? "Signed in as " + user :
+        auth == AuthState::Guest ? "Guest: " + user : "Offline mode - using bundled build";
     const std::string updated = "Updated " + std::string(buildStamp());
     ui::text(fonts().body, Rect(right.x, right.b() - 114.f, right.w, 16.f), who.c_str(),
              Col::hex(0xFFFFFF, 0.42f * alpha), AlignH::Left, AlignV::Middle);
     ui::text(fonts().body, Rect(right.x, right.b() - 98.f, right.w, 16.f), updated.c_str(),
              Col::hex(0xFFFFFF, 0.30f * alpha), AlignH::Left, AlignV::Middle);
 
+    // Launch the selected software with the secure-mode selections above.
     Rect launchBtn(right.x, right.b() - 34.f, right.w, 30.f);
     if (button("product.launch", launchBtn, "Secure Launch")) launch();
 }
@@ -480,6 +661,7 @@ void App::screenStatus(const Rect& panel, float alpha) {
                  markW, markH);
     logoMark(mark, markBox, bgAlpha * rise * (0.86f + beat * 0.14f));
 
+    // Orbiting sparks keyed to the current stage (extra animation while waiting).
     const float spin = g().time * 0.6f;
     for (int i = 0; i < 6; ++i) {
         const float a = spin + i * core::kPi / 3.f;
@@ -512,6 +694,9 @@ void App::frame(float dt) {
     m_openT = core::clamp01(m_openT + dt / 0.26f);
     m_fadeIn = core::easeOutCubic(m_openT);
 
+    // The main window holds completely still while the splash loads; its
+    // entrance only begins the moment loading finishes - the same instant the
+    // splash animates out.
     if (m_bootDone) m_winT = core::clamp01(m_winT + dt / 0.32f);
 
     if (m_closing) {
@@ -530,6 +715,8 @@ void App::frame(float dt) {
         }
     }
 
+    // Mirror launch status into Discord rich presence when it changes, and
+    // drive the situational soundtrack from the same stage transitions.
     const Stage cur = m_inject.stage();
     if (cur != m_lastStage) {
         m_lastStage = cur;
@@ -542,13 +729,16 @@ void App::frame(float dt) {
         switch (cur) {
         case Stage::WaitingForSteam:
         case Stage::EnablingBypass:
+            // The same looping track just keeps playing.
             Music::PlayLaunch();
             break;
         case Stage::WaitingForGame:
+            // Polling for TF2 within the inject window; music keeps playing.
             Music::PlayInject();
             break;
         case Stage::WaitingForClient:
         case Stage::Loading:
+            // Client main menu loading; the loop continues.
             Music::PlayLaunch();
             break;
         default:
@@ -556,6 +746,9 @@ void App::frame(float dt) {
         }
     }
 
+    // Reloading a crashed/frozen game is handled inside the loader thread
+    // (up to 3 fresh-process attempts), so there is no timeout here: the
+    // loader stays open until the thread reports Done or Failed.
     AuthState auth;
     {
         std::lock_guard<std::mutex> lock(m_authMutex);
@@ -564,6 +757,10 @@ void App::frame(float dt) {
 
     const bool status = m_inject.active();
 
+    // The single music loop starts the exact moment loading finishes - in sync
+    // with the main window animating into view - and plays until the loader
+    // exits. It is not tied to any particular screen (offline mode has no
+    // login), so this is the safest single point.
     if (m_bootDone && !m_musicStarted) {
         m_musicStarted = true;
         Log::Info("App: loading finished - starting music");
@@ -583,8 +780,8 @@ void App::frame(float dt) {
         m_target.width = 392.f;
         m_target.height = 264.f;
     } else {
-        m_target.width = 520.f;
-        m_target.height = 336.f;
+        m_target.width = 580.f;
+        m_target.height = 470.f;
     }
 
     if (!m_sizeInit) {
@@ -601,8 +798,16 @@ void App::frame(float dt) {
     Rect panel(std::floor((g().width - pw) * 0.5f), std::floor((g().height - ph) * 0.5f), pw, ph);
     m_panel = panel;
 
+    // While loading, ONLY the splash floats: no liquid, no panel, no title
+    // bar, no close button - the main window is not part of the scene yet.
+    // The instant loading completes (bootBlend starts decaying) the window
+    // materialises beneath the splash, which zooms up and fades away over it.
     const float win = 1.f - m_bootBlend;
     if (win > 0.004f) {
+        // Liquid background tinted by the selected software, dimmed with a single
+        // 0,0,0,200 layer so the GUI stays readable over it. Confined to the menu
+        // itself (tracking its animated size), not the full window, so the area
+        // around it stays clear. Colors ease toward a newly selected palette.
         {
             const LiquidPalette target = liquidPalette(m_selectedProduct);
             if (!m_bgInit) {
@@ -643,6 +848,8 @@ void App::frame(float dt) {
         if (closeButton("chrome.close", closeBtn) && !m_closing) m_closing = true;
     }
 
+    // The splash is the last thing drawn: fully present during loading, then
+    // zooms/slides/fades out on top of the freshly-revealed window.
     screenSplash(m_bootBlend);
 }
 

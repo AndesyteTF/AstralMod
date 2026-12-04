@@ -20,6 +20,7 @@ struct Input {
     bool down = false;
     bool pressed = false;
     bool released = false;
+    // Per-frame keyboard events (WM_CHAR converted to UTF-8, plus paste).
     std::string text;
     bool backspace = false;
     bool enter = false;
@@ -27,13 +28,13 @@ struct Input {
 };
 
 struct Theme {
-    Col body = Col::hex(0x1A1A1A, 1.f);     
-    Col row = Col::hex(0x292929, 1.f);      
-    Col barLeft = Col::hex(0x1A1A1A, 1.f);  
-    Col barRight = Col::hex(0x292929, 1.f); 
-    Col barGlow = Col::hex(0x5A5A5A, 1.f);  
-    Col text = Col::hex(0xFFFFFF, 1.f);     
-    Col focus = Col::hex(0x5A5A5A, 1.f);    
+    Col body = Col::hex(0x1A1A1A, 1.f);     // AstralMod content
+    Col row = Col::hex(0x292929, 1.f);      // AstralMod panel
+    Col barLeft = Col::hex(0x1A1A1A, 1.f);  // AstralMod content
+    Col barRight = Col::hex(0x292929, 1.f); // AstralMod panel
+    Col barGlow = Col::hex(0x5A5A5A, 1.f);  // AstralMod focus
+    Col text = Col::hex(0xFFFFFF, 1.f);     // AstralMod white accent
+    Col focus = Col::hex(0x5A5A5A, 1.f);    // AstralMod focus
     float radius = 10.f;
 };
 
@@ -60,9 +61,9 @@ struct Context {
     uint32_t hot = 0;
     uint32_t active = 0;
     uint32_t hotNext = 0;
-    uint32_t field = 0; 
-    Rect fieldRect;     
-    uint32_t fieldSet = 0; 
+    uint32_t field = 0; // id of the focused text field (0 = none)
+    Rect fieldRect;     // bounds of the focused field (hit-test for blur)
+    uint32_t fieldSet = 0; // field id painted focused this frame (0 = none)
     bool keepActive = false;
     std::unordered_map<uint64_t, AnimState> anims;
 };
@@ -90,6 +91,8 @@ float anim(uint32_t widget, int slot, float target, float speed);
 bool hovered(uint32_t widget, const Rect& r);
 bool clicked(uint32_t widget, const Rect& r);
 
+// True while a text field holds focus. Used by the host to forward escape to
+// the field instead of closing the window.
 bool textFieldFocused();
 
 void text(gfx::Font& font, const Rect& box, const char* str, const Col& col, AlignH h = AlignH::Left,

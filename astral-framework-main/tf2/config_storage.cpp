@@ -13,15 +13,17 @@ bool configs::valid_name( string_view name )
 
     for ( usize i{ }; i < name.size( ); ++i )
     {
-        const char c{ name.data( )[ i ] };
+        const char c{ str::to_lower( name[ i ] ) };
         if ( !( ( c >= 'a' && c <= 'z' ) || ( c >= '0' && c <= '9' ) || c == '-' || c == '_' ) )
         {
             return false;
         }
     }
 
-    if ( name == "con" || name == "prn" || name == "aux" || name == "nul" ||
-         ( name.size( ) == 4 && ( name.substr( 0, 3 ) == "com" || name.substr( 0, 3 ) == "lpt" ) &&
+    if ( name.equals_ignore_case( "con" ) || name.equals_ignore_case( "prn" ) ||
+         name.equals_ignore_case( "aux" ) || name.equals_ignore_case( "nul" ) ||
+         ( name.size( ) == 4 && ( name.substr( 0, 3 ).equals_ignore_case( "com" ) ||
+                                  name.substr( 0, 3 ).equals_ignore_case( "lpt" ) ) &&
            name.data( )[ 3 ] >= '1' && name.data( )[ 3 ] <= '9' ) )
     {
         return false;
@@ -30,8 +32,7 @@ bool configs::valid_name( string_view name )
     return true;
 }
 
-#if defined( ASTRAL_DISABLE_CLOUD )
-static bool config_path( wchar_t ( &path )[ 1024 ], const char *name, const wchar_t *extension )
+static bool config_path( wchar_t ( &path )[ 1024 ], const char *name, const wchar_t *extension, bool visuals = false )
 {
     u32 length{ I( GetModuleFileNameW )( nullptr, path, 900 ) };
     if ( !length || length >= 900 )
@@ -53,11 +54,11 @@ static bool config_path( wchar_t ( &path )[ 1024 ], const char *name, const wcha
     I( CreateDirectoryW )( path, nullptr );
 
     path[ length - 1 ] = L'\\';
-    const wchar_t folder[]{ L"Configs" };
-    for ( wchar_t c : folder )
+    const wchar_t *folder{ visuals ? L"VisualConfigs" : L"Configs" };
+    do
     {
-        path[ length++ ] = c;
-    }
+        path[ length++ ] = *folder;
+    } while ( *folder++ );
 
     I( CreateDirectoryW )( path, nullptr );
 
@@ -75,10 +76,10 @@ static bool config_path( wchar_t ( &path )[ 1024 ], const char *name, const wcha
     return true;
 }
 
-static bool config_read( const char *name, const wchar_t *extension, atl::vector< char > &output )
+static bool config_read( const char *name, const wchar_t *extension, atl::vector< char > &output, bool visuals = false )
 {
     wchar_t path[ 1024 ]{ };
-    if ( !config_path( path, name, extension ) )
+    if ( !config_path( path, name, extension, visuals ) )
     {
         return false;
     }
@@ -98,11 +99,11 @@ static bool config_read( const char *name, const wchar_t *extension, atl::vector
     return ok;
 }
 
-static bool config_write( const char *name, const wchar_t *extension, string_view input )
+static bool config_write( const char *name, const wchar_t *extension, string_view input, bool visuals = false )
 {
     wchar_t path[ 1024 ]{ };
     wchar_t temporary[ 1024 ]{ };
-    if ( !config_path( path, name, extension ) || !config_path( temporary, name, L".tmp" ) )
+    if ( !config_path( path, name, extension, visuals ) || !config_path( temporary, name, L".tmp", visuals ) )
     {
         return false;
     }
@@ -128,6 +129,19 @@ static bool config_write( const char *name, const wchar_t *extension, string_vie
     return ok;
 }
 
+bool configs::read_visuals( const char *name, atl::vector< char > &output )
+{
+    return valid_name( name ) && config_read( name, L".json", output, true );
+}
+
+bool configs::write_visuals( const char *name, string_view input )
+{
+    return valid_name( name ) && input.size( ) <= max_bytes && config_write( name, L".json", input, true );
+}
+
+static bool list_local_configs( atl::vector< char > &output, bool visuals );
+
+#if defined( ASTRAL_DISABLE_CLOUD )
 bool configs::transfer( action operation, const char *name, string_view input, atl::vector< char > &output )
 {
     output.clear( );
@@ -187,7 +201,14 @@ bool configs::transfer( action operation, const char *name, string_view input, a
 
         return true;
     }
-    if ( !config_path( path, "*", L".json" ) )
+    return list_local_configs( output, false );
+}
+#endif
+
+static bool list_local_configs( atl::vector< char > &output, bool visuals )
+{
+    wchar_t path[ 1024 ]{ };
+    if ( !config_path( path, "*", L".json", visuals ) )
     {
         return false;
     }
@@ -196,7 +217,7 @@ bool configs::transfer( action operation, const char *name, string_view input, a
     writer.begin_object( );
 
     atl::vector< char > last{ };
-    config_read( "last", L".txt", last );
+    if ( !visuals ) config_read( "last", L".txt", last );
 
     writer.member( "last_used", string_view{ last.data( ), last.size( ) } );
     writer.key( "configs" );
@@ -222,14 +243,15 @@ bool configs::transfer( action operation, const char *name, string_view input, a
                 ++length;
             }
 
-            if ( ( data.dwFileAttributes & 0x10 ) || length < 6 || length > 37 || !str::equals( entry + length - 5, ".json" ) )
+            if ( ( data.dwFileAttributes & 0x10 ) || length < 6 || length > 37 ||
+                 !str::equals_ignore_case( entry + length - 5, ".json" ) )
             {
                 continue;
             }
 
             entry[ length - 5 ] = 0;
 
-            if ( !valid_name( entry ) )
+            if ( !configs::valid_name( entry ) )
             {
                 continue;
             }
@@ -238,7 +260,8 @@ bool configs::transfer( action operation, const char *name, string_view input, a
             writer.member( "name", string_view{ entry } );
             writer.end_object( );
             ++count;
-        } while ( count < max_configs && I( FindNextFileW )( search, &data ) );
+            ++count;
+        } while ( count < configs::max_configs && I( FindNextFileW )( search, &data ) );
         I( FindClose )( search );
     }
     writer.end_array( );
@@ -253,7 +276,12 @@ bool configs::transfer( action operation, const char *name, string_view input, a
     }
     return true;
 }
-#else
+bool configs::list_visuals( atl::vector< char > &output )
+{
+    return list_local_configs( output, true );
+}
+
+#if !defined( ASTRAL_DISABLE_CLOUD )
 bool configs::transfer( action operation, const char *name, string_view input, atl::vector< char > &output )
 {
     output.clear( );

@@ -394,6 +394,57 @@ bool valid_config( config &value )
     return true;
 }
 
+// One allowlist drives serialization, validation input and application.
+#define VISUAL_PRESET_FIELDS( FIELD ) \
+    FIELD( esp ) FIELD( hitmarker ) FIELD( chams ) FIELD( glow ) FIELD( weather ) \
+    FIELD( tracers ) FIELD( arrows ) FIELD( skybox ) FIELD( world ) FIELD( fog ) \
+    FIELD( post_process ) FIELD( radar ) FIELD( viewmodel ) FIELD( projectile_path ) \
+    FIELD( trajectory ) FIELD( projectile_warning )
+
+bool config::save_visuals( const char *name )
+{
+    json::writer writer{ };
+    writer.begin_object( );
+    writer.member( ASTRAL_XORSTR_STATIC( "visual_version" ), 1 );
+    config_writer field{ writer };
+#define WRITE_VISUAL( key ) field( ASTRAL_XORSTR_STATIC( #key ), this->m_##key );
+    VISUAL_PRESET_FIELDS( WRITE_VISUAL )
+#undef WRITE_VISUAL
+    writer.end_object( );
+    return writer.ok( ) && configs::write_visuals( name, writer.text( ) );
+}
+
+bool config::load_visuals( const char *name )
+{
+    atl::vector< char > content{ };
+    json::document document{ };
+    if ( !configs::read_visuals( name, content ) ||
+         !document.parse( string_view{ content.data( ), content.size( ) } ) ||
+         document.root( )[ ASTRAL_XORSTR_STATIC( "visual_version" ) ].as< i32 >( ) != 1 )
+    {
+        return false;
+    }
+
+    config candidate{ };
+    config_reader field{ document.root( ) };
+#define READ_VISUAL( key ) \
+    candidate.m_##key = this->m_##key; \
+    field( ASTRAL_XORSTR_STATIC( #key ), candidate.m_##key );
+    VISUAL_PRESET_FIELDS( READ_VISUAL )
+#undef READ_VISUAL
+    if ( !field.m_valid || !valid_config( candidate ) )
+    {
+        return false;
+    }
+
+#define APPLY_VISUAL( key ) this->m_##key = candidate.m_##key;
+    VISUAL_PRESET_FIELDS( APPLY_VISUAL )
+#undef APPLY_VISUAL
+    return true;
+}
+
+#undef VISUAL_PRESET_FIELDS
+
 bool config::load( const char *name )
 {
     atl::vector< char > content{ };
@@ -689,7 +740,7 @@ usize configs::loaded_index( )
 {
     for ( usize i{ }; i < s_config_count; ++i )
     {
-        if ( str::equals( s_config_names[ i ], s_config_name ) )
+        if ( str::equals_ignore_case( s_config_names[ i ], s_config_name ) )
         {
             return i;
         }

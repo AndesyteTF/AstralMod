@@ -26,11 +26,16 @@ void titleBar(const Rect& panel, float barHeight, const char* title, float time,
     Theme& t = theme();
     Rect bar(panel.x, panel.y, panel.w, barHeight);
 
+    // Animated chroma sweep: a slow rainbow drifts across the top bar,
+    // widened to ~two full spectrums and kept dim so it doesn't glare.
     dl().chroma(bar, 2.0f, 0.05f, t.radius, 0.50f * alpha);
+    // Slim dark seam so the bar reads as part of the panel.
     dl().rect(Rect(bar.x, bar.b() - 1.f, bar.w, 2.f), Col::hex(0x0A0A0A, 0.80f * alpha), t.radius);
 
     dl().pushClip(bar);
 
+    // Image title mode: when a banner image is supplied it IS the brand title,
+    // drawn aspect-fitted to the bar, and the text title is skipped entirely.
     const float iconPad = 13.f;
     const bool hasIcon = icon && icon->valid();
     const float iconH = hasIcon ? bar.h * 0.78f : 0.f;
@@ -145,6 +150,7 @@ bool button(const char* name, const Rect& r, const char* label) {
 
     Rect box = r.offset(0.f, -1.5f * hoverT + 1.5f * pressT);
 
+    // Ambient breathing glow even when idle.
     const float breathe = 0.5f + 0.5f * std::sin(g().time * 2.2f);
     dl().shadow(box.shrink(2.f), t.focus.alpha((0.14f + 0.10f * breathe) * (0.5f + 0.5f * hoverT)),
                 16.f, radius, Vec2(0.f, 4.f));
@@ -154,6 +160,7 @@ bool button(const char* name, const Rect& r, const char* label) {
     dl().border(box.shrink(0.5f),
                 t.focus.alpha(0.24f + 0.40f * hoverT + (1.f - hoverT) * breathe * 0.10f), 1.f, radius - 0.5f);
 
+    // Shine sweep that travels across the face while hovered.
     if (hoverT > 0.004f) {
         const float x = std::fmod(g().time * 0.45f, 1.6f) - 0.3f;
         const float sw = box.w * 0.5f;
@@ -169,6 +176,45 @@ bool button(const char* name, const Rect& r, const char* label) {
     return result;
 }
 
+int choiceRow(const char* name, const Rect& r, const char* const* labels, int count, int selected,
+              const Col* accents, float alpha) {
+    Theme& t = theme();
+    const uint32_t base = id(name);
+    const float breathe = 0.5f + 0.5f * std::sin(g().time * 2.2f);
+    const float gap = 4.f;
+    const float optW = count > 0 ? (r.w - gap * (count - 1)) / (float)count : r.w;
+    const float radius = 7.f;
+    int result = -1;
+
+    for (int i = 0; i < count; ++i) {
+        const uint32_t wid = base + 1u + (uint32_t)i;
+        Rect box(r.x + i * (optW + gap), r.y, optW, r.h);
+        const bool over = hovered(wid, box);
+        if (clicked(wid, box)) result = i;
+
+        const Col accent = accents ? accents[i] : t.focus;
+
+        const float hoverT = core::easeOutCubic(anim(wid, 0, over ? 1.f : 0.f, 15.f));
+        const float pressT = anim(wid, 1, (over && g().input.down) ? 1.f : 0.f, 24.f);
+        const float selT = core::easeOutCubic(anim(wid, 2, i == selected ? 1.f : 0.f, 18.f));
+        const float glow = (std::max)(hoverT, selT);
+
+        box = box.offset(0.f, -1.2f * glow + 1.2f * pressT);
+
+        if (glow > 0.004f)
+            dl().shadow(box.shrink(2.f), accent.alpha((0.13f + 0.10f * breathe) * glow * alpha), 14.f, radius, Vec2(0.f, 3.f));
+
+        dl().rect(box, Col::hex(0x141414, 0.72f * alpha), radius);
+        if (selT > 0.004f)
+            dl().gradientHMasked(box, accent.alpha(0.14f * selT * alpha), accent.alpha(0.30f * selT * alpha), box, radius);
+        dl().border(box.shrink(0.5f), accent.alpha((0.10f + 0.45f * hoverT + 0.40f * selT) * alpha), 1.f, radius - 0.5f);
+
+        ui::text(fonts().body, box, labels[i], t.text.alpha((0.55f + 0.45f * glow) * alpha), AlignH::Center, AlignV::Middle);
+    }
+    return result;
+}
+
+// Pops one full UTF-8 code point from the end of the string.
 void backspaceUtf8(std::string& s) {
     if (s.empty()) return;
     size_t i = s.size() - 1;
@@ -184,6 +230,8 @@ bool textField(const char* name, const Rect& r, std::string& buffer, const char*
     if (over && g().input.pressed) g().field = wid;
     const bool focused = g().field == wid;
     if (focused) {
+        // Text focus lives in g().field, never in g().active, so a focused
+        // field does not capture the mouse and other widgets stay interactive.
         g().fieldRect = r;
         g().fieldSet = wid;
 
@@ -272,6 +320,8 @@ bool gameRow(const char* name, const Rect& r, gfx::Image* icon, const char* titl
 
     ui::text(fonts().body, Rect(textX, box.y, box.w * 0.7f, box.h), title, t.text, AlignH::Left, AlignV::Middle);
 
+    // Chevron pill: sits at its resting position when the row is the active
+    // selection (filled), otherwise it slides in on hover as the launch cue.
     const float pillClamp = (std::max)(hoverT, selT);
     if (pillClamp > 0.004f) {
         const float breathe = 0.5f + 0.5f * std::sin(g().time * 2.4f);

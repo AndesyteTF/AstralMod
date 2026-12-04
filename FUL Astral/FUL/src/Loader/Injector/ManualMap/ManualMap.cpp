@@ -52,11 +52,6 @@ constexpr bool RANDOMIZE_HEADER = true;
 // the same time (RW during the write, then flipped to RX before it runs and
 // stays RX). Removes the classic "private RWX region" scanner heuristic.
 constexpr bool TIGHTEN_LOADER_PERMS = true;
-// HIJACK_MAIN_THREAD supersedes GH -cloak: instead of creating a remote thread
-// with a floating start address, a target thread is hijacked to run the loader
-// and then NtContinue'd straight back to its suspended state. Fails over to
-// the classic CreateRemoteThread path when hijacking isn't possible.
-constexpr bool HIJACK_MAIN_THREAD = true;
 
 // Timeout tuning:
 // HIJACK_ARM_TIMEOUT_MS: stage-1 budget - how long a hijacked thread gets to
@@ -452,9 +447,11 @@ static Binary BuildHijackStub(BYTE* pMapData, BYTE* pLoader, BYTE* pContext, con
 	return stub;
 }
 
-bool MM::Inject(HANDLE hTarget, const Binary& binary, HANDLE mainThread)
+bool MM::Inject(HANDLE hTarget, const Binary& binary, HANDLE mainThread, bool hijackThread)
 {
 	DWORD flOldProtect = 0;
+
+	Log::Info("MM: thread hijacking {}", hijackThread ? "enabled (Ultra)" : "disabled (Standard)");
 
 	// Retrieve the file headers (VM'd PE parse, unmarked checks around it)
 	const MmImageInfo imageInfo = image_parse_core(binary);
@@ -618,7 +615,7 @@ bool MM::Inject(HANDLE hTarget, const Binary& binary, HANDLE mainThread)
 	bool ownsLoaderThread = false;
 	bool callerThreadTouched = false; // set if mainThread was ever suspended by the candidate loop
 
-	if (HIJACK_MAIN_THREAD && pLoader)
+	if (hijackThread && pLoader)
 	{
 		const void* pNtContinue = ResolveNtContinue();
 

@@ -1,5 +1,10 @@
 #pragma once
 
+// FULVM.h
+// Gates the Oreans Themida = SecureEngine markers. The normal (public) build has
+// no Themida dependency, so every marker compiles out to nothing. The "Secure"
+// build (FUL_SECURE preprocessor define) includes the vendored ThemidaSDK.h and
+// keeps the imported SecureEngineSDK64.lib calls for Themida to VM-protect.
 
 #ifdef FUL_SECURE
 

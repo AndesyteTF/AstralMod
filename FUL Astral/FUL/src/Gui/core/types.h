@@ -51,6 +51,7 @@ inline float easeInOutCubic(float t) {
     return t < 0.5f ? 4.f * t * t * t : 1.f - std::pow(-2.f * t + 2.f, 3.f) * 0.5f;
 }
 
+// Overshoot easing: passes past 1 then settles back (nice for pop-in animations).
 inline float easeOutBack(float t) {
     t = clamp01(t);
     const float c1 = 1.70158f;

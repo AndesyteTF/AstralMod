@@ -42,7 +42,7 @@ private:
 
     std::unordered_map<uint32_t, Glyph> m_cache;
     float m_size = 0.f, m_ascent = 0.f, m_descent = 0.f, m_scale = 0.f;
-    int m_atlasW = 512, m_atlasH = 512;
+    int m_astralW = 512, m_astralH = 512;
     int m_penX = 1, m_penY = 1, m_rowH = 0;
 };
 
