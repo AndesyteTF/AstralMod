@@ -5,6 +5,7 @@
 
 #include "config.hpp"
 #include "features/features.hpp"
+#include "player_mark_display.hpp"
 #include "preview.hpp"
 
 constexpr i32 PREVIEW_PANEL_WIDTH{ MENU_COLUMN_WIDTH };
@@ -896,32 +897,9 @@ private:
             }
             case config::esp_element_t::tag:
             {
-                const char *label{ nullptr };
-                color_t     color{ };
-                switch ( g_cfg.m_esp.m_edited )
-                {
-                    case ( usize )config::esp_target_t::astral:
-                    {
-                        label = ASTRAL_XORSTR_STATIC( "Astral User" );
-                        color = color_t{ 75, 105, 215 };
-                        break;
-                    }
-
-                    case ( usize )config::esp_target_t::friends:
-                    {
-                        label = ASTRAL_XORSTR_STATIC( "Friend" );
-                        color = color_t{ 100, 215, 110 };
-                        break;
-                    }
-
-                    default:
-                    {
-                        bool swap{ math::sin( this->m_phase ) >= 0.0f };
-                        label = swap ? ASTRAL_XORSTR_STATIC( "Ignored" ) : ASTRAL_XORSTR_STATIC( "Cheater" );
-                        color = swap ? color_t{ 170, 170, 175 } : color_t{ 255, 100, 100 };
-                        break;
-                    }
-                }
+                const usize mark{ math::sin( this->m_phase ) >= 0.0f ? 0u : 1u };
+                const char *label{ player_mark_label( mark ) };
+                const color_t color{ player_mark_color( mark ) };
 
                 g_render.text( ASTRAL_XORSTR( "ESP Name" ).get( ),
                                point_t{ text_x, rect.top },

@@ -15,7 +15,7 @@ struct esp_entity_t
     bool                 m_dead{ };
     config::esp_target_t m_target{ };
     u32                  m_handle{ INVALID_EHANDLE_INDEX };
-    u8                   m_tag{ };
+    u32                  m_marks{ };
     bool                 m_astral{ };
     u8                   m_party{ };
     u16                  m_groups{ };

@@ -4,6 +4,7 @@
 
 #include "player_cloud.hpp"
 #include "player_data.hpp"
+#include "player_mark_display.hpp"
 #include "ragebot.hpp"
 #include "render/icons.hpp"
 
@@ -24,8 +25,6 @@ inline constexpr usize FLAG_RESIST_FIRST{ 24 };
 inline constexpr usize FLAG_RESIST_COUNT{ 3 };
 inline constexpr float RESIST_STEP{ static_cast< float >( render::icons::SIZE_VACC ) + 1.0f };
 inline constexpr float AMMO_SLIDE{ 6.0f };
-
-inline constexpr u8 PLAYER_TAG_ASTRAL{ config::PLAYER_TAG_TARGET + 1 };
 
 // stacking order on screen; index matches the bit laid down in flag_mask
 
@@ -712,7 +711,7 @@ void esp::gather_entities( )
         const i32  team{ is_player && dormant ? g_player_data.team( i ) : base_entity->m_iTeamNum( ) };
 
         config::esp_target_t target{ config::esp_target_t::enemy };
-        u8                   tag{ config::PLAYER_TAG_NONE };
+        u32                  marks{ };
         bool                 astral{ };
         u8                   party{ };
         u16                  groups{ };
@@ -721,15 +720,16 @@ void esp::gather_entities( )
         if ( is_player )
         {
             player_info_t info{ };
-            if ( g_tf2.m_engine->GetPlayerInfo( i, &info ) )
+            if ( g_tf2.m_engine->GetPlayerInfo( i, &info ) && info.friendsID )
             {
-                tag = g_cfg.player_tag( info.friendsID );
+                char cloud_alias[ 129 ]{ };
+                marks = g_cfg.player_marks( info.friendsID ) |
+                        g_player_cloud.marks( info.friendsID, cloud_alias );
             }
 
             if ( i == g_tf2.m_engine->GetLocalPlayer( ) )
             {
                 target = config::esp_target_t::local;
-                tag    = config::PLAYER_TAG_NONE;
             } else
             {
                 astral  = g_cl.is_astral_user( info.friendsID );
@@ -739,11 +739,9 @@ void esp::gather_entities( )
                 if ( g_cl.is_friend( info.friendsID ) )
                 {
                     target = config::esp_target_t::friends;
-                    tag    = config::PLAYER_TAG_FRIEND;
                 } else if ( astral )
                 {
                     target = config::esp_target_t::astral;
-                    tag    = PLAYER_TAG_ASTRAL;
                 } else
                 {
                     if ( teammate )
@@ -805,7 +803,7 @@ void esp::gather_entities( )
                     continue;
                 }
 
-                this->m_entities.emplace_back( base_entity, delta.length2d( ), class_id, origin, dormant, fade_time, dead, target, cached->m_handle, tag, astral, party, groups );
+                this->m_entities.emplace_back( base_entity, delta.length2d( ), class_id, origin, dormant, fade_time, dead, target, cached->m_handle, marks, astral, party, groups );
                 break;
             }
 
@@ -1269,47 +1267,17 @@ void esp::draw_player( const esp_entity_t &entry, const rect_t &bounds, u32 delt
 
             case config::esp_element_t::tag:
             {
-                const char *label{ };
-                color_t     color{ };
-                switch ( entry.m_tag )
+                for ( usize mark{ }; mark < PLAYER_MARK_COUNT; ++mark )
                 {
-                    case config::PLAYER_TAG_FRIEND:
+                    if ( !( entry.m_marks & ( 1u << mark ) ) )
                     {
-                        label = ASTRAL_XORSTR_STATIC( "Friend" );
-                        color = color_t{ 100, 215, 110 };
-                        break;
+                        continue;
                     }
 
-                    case config::PLAYER_TAG_IGNORED:
-                    {
-                        label = ASTRAL_XORSTR_STATIC( "Ignored" );
-                        color = color_t{ 170, 170, 175 };
-                        break;
-                    }
-
-                    case config::PLAYER_TAG_TARGET:
-                    {
-                        label = ASTRAL_XORSTR_STATIC( "Target" );
-                        color = color_t{ 255, 100, 100 };
-                        break;
-                    }
-
-                    case PLAYER_TAG_ASTRAL:
-                    {
-                        label = ASTRAL_XORSTR_STATIC( "Astral User" );
-                        color = color_t{ 75, 105, 215 };
-                        break;
-                    }
-
-                    default: break;
-                }
-
-                if ( label )
-                {
                     const point_t at{ layout.claim_block( anchor, align, ESP_NAME_HEIGHT ) };
                     g_draw.text( ASTRAL_XORSTR( "ESP Name" ).get( ), at,
-                                 modulate( color, opacity ), label, true,
-                                 esp_layout_t::align_for( anchor ) );
+                                 modulate( player_mark_color( mark ), opacity ),
+                                 player_mark_label( mark ), true, esp_layout_t::align_for( anchor ) );
                 }
 
                 for ( usize index{ }; index < config::PLAYER_GROUP_COUNT; ++index )

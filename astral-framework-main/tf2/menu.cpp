@@ -9,6 +9,7 @@
 #include "features/crash_reporter.hpp"
 #include "features/features.hpp"
 #include "menu.hpp"
+#include "player_mark_display.hpp"
 #include "preview.hpp"
 #include "script/ide.hpp"
 #include "script_api.hpp"
@@ -2195,7 +2196,7 @@ static void build_player_visuals( gui::tab *visuals )
             ASTRAL_XORSTR_STATIC( "Shown" ), ELEMENT_LABELS, config::ESP_ELEMENT_COUNT,
             profile.m_elements ) };
 
-        shown->set_keywords( ASTRAL_XORSTR_STATIC( "box name distance health weapon flags skeleton sandevistan backtrack trail tag friend ignored cheater" ) )
+        shown->set_keywords( ASTRAL_XORSTR_STATIC( "box name distance health weapon flags skeleton sandevistan backtrack trail tag marks cheater suspicious" ) )
             ->set_render_on( when );
 
         if ( index == 1 )
@@ -2972,7 +2973,6 @@ struct chip_flow_t
 };
 
 static constexpr usize PLAYER_CHIP_COUNT{ config::PLAYER_GROUP_COUNT + 16 };
-static constexpr usize PLAYER_MARK_COUNT{ 13 };
 
 static constexpr u8    PLAYER_STATUS_COUNT{ config::PLAYER_TAG_TARGET + 1 };
 static constexpr u8    PLAYER_MARK_FILTER_BASE{ PLAYER_STATUS_COUNT };
@@ -3033,28 +3033,6 @@ static color_t player_tag_color( u8 tag )
         case config::PLAYER_TAG_TARGET: return color_t{ 255, 100, 100 };
         default: return MENU_TEXT_DIM;
     }
-}
-
-static const char *player_mark_label( usize mark )
-{
-    static const char *labels[]{
-        ASTRAL_XORSTR_STATIC( "Cheater" ), ASTRAL_XORSTR_STATIC( "Suspicious" ),
-        ASTRAL_XORSTR_STATIC( "Exploiter" ), ASTRAL_XORSTR_STATIC( "Racist" ),
-        ASTRAL_XORSTR_STATIC( "Hostile" ), ASTRAL_XORSTR_STATIC( "Suspected cheater" ),
-        ASTRAL_XORSTR_STATIC( "Blacklisted" ), ASTRAL_XORSTR_STATIC( "VAC banned" ),
-        ASTRAL_XORSTR_STATIC( "Game banned" ), ASTRAL_XORSTR_STATIC( "SourceBanned" ),
-        ASTRAL_XORSTR_STATIC( "Pedophilia" ), ASTRAL_XORSTR_STATIC( "UList user" ),
-        ASTRAL_XORSTR_STATIC( "Zoophile/zoo jokes" )
-    };
-    return mark < sizeof( labels ) / sizeof( labels[ 0 ] ) ? labels[ mark ] : ASTRAL_XORSTR_STATIC( "Mark" );
-}
-
-static color_t player_mark_color( usize mark )
-{
-    static constexpr color_t colors[]{
-        { 255, 90, 90 }, { 255, 175, 70 }, { 235, 120, 255 }, { 255, 120, 150 }, { 235, 90, 90 }, { 255, 205, 80 }, { 175, 80, 80 }, { 235, 75, 75 }, { 235, 110, 75 }, { 255, 140, 70 }, { 200, 90, 150 }, { 120, 160, 255 }, { 180, 100, 180 }
-    };
-    return mark < sizeof( colors ) / sizeof( colors[ 0 ] ) ? colors[ mark ] : MENU_TEXT_DIM;
 }
 
 static const char *player_class_label( i32 player_class )
