@@ -9,6 +9,7 @@ struct melee_point_t
     vec3 m_mins{ };
     vec3 m_maxs{ };
     i32  m_tick{ -1 };
+    f32  m_eye_yaw{ };
 };
 
 struct melee_target_t
@@ -91,7 +92,7 @@ private:
     bool should_swing( const swing_ctx_t &ctx, const own_path_t &own );
 
     bool steer_smack( const swing_ctx_t &ctx );
-    bool try_backstab( const swing_ctx_t &ctx );
+    bool try_knife_attack( const swing_ctx_t &ctx, bool backstab_only, bool lethal_only );
     void aim( const vec3 &angle, i32 declare_tick );
 
     atl::vector< melee_target_t > m_targets{ };

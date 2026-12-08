@@ -27,7 +27,7 @@ ASTRAL_FORCE_INLINE i32 first_tick_after( f32 time )
 ASTRAL_FORCE_INLINE melee_point_t record_point( const lag_record_t &record, f32 scale )
 {
     return melee_point_t{ record.m_pose.m_origin + record.m_mins * scale, record.m_pose.m_origin + record.m_maxs * scale,
-                          record.m_tick };
+                          record.m_tick, record.m_eye_yaw };
 }
 
 ASTRAL_FORCE_INLINE melee_point_t building_point( C_BaseEntity *building )
@@ -392,6 +392,31 @@ ASTRAL_FORCE_INLINE bool closer( const melee_target_t &first, const melee_target
     return first.m_distance < second.m_distance;
 }
 
+static bool backstab_allowed( C_TFPlayer *target )
+{
+    return !target->IsUbered( ) && !target->IsBonked( ) && !target->InCond( TF_COND_RUNE_RESIST ) &&
+           !g_cl.m_local->InCond( TF_COND_GRAPPLED_BY_PLAYER ) && !g_cl.m_local->InCond( TF_COND_GRAPPLED_TO_PLAYER ) &&
+           g_cl.attrib_hook( target, 0.0f, ASTRAL_XORSTR( "cannot_be_backstabbed" ).get( ) ) == 0.0f;
+}
+
+static bool lethal_knife_hit( C_TFPlayer *target )
+{
+    if ( target->IsUbered( ) || target->IsBonked( ) || target->IsCloaked( ) ||
+         target->InCond( TF_COND_RUNE_RESIST ) || target->InCond( TF_COND_DEFENSEBUFF ) ||
+         target->InCond( TF_COND_DEFENSEBUFF_HIGH ) || target->InCond( TF_COND_DEFENSEBUFF_NO_CRIT_BLOCK ) )
+    {
+        return false;
+    }
+
+    auto *weapon{ g_cl.m_weapon };
+    const auto *info{ weapon->GetWeaponInfo( ) };
+    if ( !info ) return false;
+
+    const f32 base{ static_cast< f32 >( info->GetWeaponData( 0 ).m_nDamage ) };
+    const f32 damage{ g_cl.attrib_hook( weapon, base, ASTRAL_XORSTR( "mult_dmg" ).get( ) ) };
+    return g_cl.attrib_hook( weapon, damage, ASTRAL_XORSTR( "mult_dmg_vs_players" ).get( ) ) >= target->m_iHealth( );
+}
+
 void melee_assist::think( )
 {
     if ( !this->should_run( ) )
@@ -401,6 +426,8 @@ void melee_assist::think( )
     }
 
     const bool  knife{ g_cl.m_weapon->GetWeaponID( ) == TF_WEAPON_KNIFE };
+    const bool  restrict_knife{ knife && g_cl.m_local->m_iClass( ) == TF_CLASS_SPY &&
+                                g_cfg.m_melee.m_auto_backstab };
     const bool  sapper{ g_cl.m_weapon->GetWeaponID( ) == TF_WEAPON_PDA_SPY_BUILD };
     swing_ctx_t ctx{ };
     this->build_swing_ctx( ctx );
@@ -427,7 +454,7 @@ void melee_assist::think( )
         return;
     }
 
-    if ( !smack && ( !keyed || ( !knife && !auto_swing ) ) )
+    if ( !smack && ( !keyed || ( !restrict_knife && !auto_swing && !trigger_active ) ) )
     {
         return;
     }
@@ -439,18 +466,32 @@ void melee_assist::think( )
         const vec3 eye{ g_cl.m_local->Weapon_ShootPosition( ) };
         for ( const melee_target_t &target : this->m_targets )
         {
+            if ( restrict_knife && !target.m_is_player ) continue;
+
             melee_point_t point{ };
             if ( target.m_is_player )
             {
                 const lag_record_t *record{ g_lagcomp.record( target.m_entity->entindex( ), 0 ) };
                 if ( !record ) continue;
-                point = record_point( *record, target.m_entity->As< C_TFPlayer * >( )->m_flModelScale( ) );
+                auto *player{ target.m_entity->As< C_TFPlayer * >( ) };
+                point = record_point( *record, player->m_flModelScale( ) );
+                if ( knife )
+                {
+                    if ( !g_lagcomp.rewind_window( 0, 1 ).accepts( point.m_tick ) ) continue;
+
+                    const vec3 center{ ( point.m_mins + point.m_maxs ) * 0.5f };
+                    const bool backstab{ backstab_allowed( player ) &&
+                        behind_and_facing( g_cl.m_local->WorldSpaceCenter( ), center, g_cl.m_cmd->viewangles,
+                                           vec3{ 0.0f, point.m_eye_yaw, 0.0f } ) };
+                    if ( restrict_knife && !backstab && !lethal_knife_hit( player ) ) continue;
+                }
             } else
             {
                 point = building_point( target.m_entity );
             }
             if ( swing_connects( eye, g_cl.m_cmd->viewangles, ctx, target.m_entity, point ) )
             {
+                if ( knife && point.m_tick >= 0 ) g_cl.m_cmd->tick_count = g_lagcomp.command_tick( point.m_tick );
                 g_cl.m_cmd->buttons |= IN_ATTACK;
                 this->m_auto_command = g_cl.m_cmd->command_number;
                 return;
@@ -487,7 +528,8 @@ void melee_assist::think( )
 
     if ( knife )
     {
-        this->try_backstab( ctx );
+        if ( restrict_knife && this->try_knife_attack( ctx, true, false ) ) return;
+        if ( restrict_knife || auto_swing ) this->try_knife_attack( ctx, false, restrict_knife );
         return;
     }
 
@@ -531,11 +573,6 @@ bool melee_assist::should_run( ) const
 
     const bool sapper{ g_cl.m_weapon->GetWeaponID( ) == TF_WEAPON_PDA_SPY_BUILD };
     if ( g_cl.m_weapon->GetSlot( ) != 2 && !sapper )
-    {
-        return false;
-    }
-
-    if ( g_cl.m_weapon->GetWeaponID( ) == TF_WEAPON_KNIFE && !g_cfg.m_melee.m_auto_backstab )
     {
         return false;
     }
@@ -987,39 +1024,41 @@ bool melee_assist::steer_smack( const swing_ctx_t &ctx )
     return false;
 }
 
-bool melee_assist::try_backstab( const swing_ctx_t &ctx )
+bool melee_assist::try_knife_attack( const swing_ctx_t &ctx, bool backstab_only, bool lethal_only )
 {
-    if ( g_cl.m_local->InCond( TF_COND_GRAPPLED_BY_PLAYER ) || g_cl.m_local->InCond( TF_COND_GRAPPLED_TO_PLAYER ) )
-    {
-        return false;
-    }
-
     const vec3            eye{ g_cl.m_local->Weapon_ShootPosition( ) };
     const rewind_window_t window{ g_lagcomp.rewind_window( 0, 1 ) };
     for ( const auto &target : this->m_targets )
     {
-        if ( !target.m_is_player )
-        {
-            continue;
-        }
-
-        C_TFPlayer *player{ target.m_entity->As< C_TFPlayer * >( ) };
-        if ( player->IsUbered( ) ||
-             player->IsBonked( ) ||
-             player->InCond( TF_COND_RUNE_RESIST ) ||
-             g_cl.attrib_hook( player, 0.0f, ASTRAL_XORSTR( "cannot_be_backstabbed" ).get( ) ) != 0.0f )
-        {
-            continue;
-        }
-
         melee_point_t point{ };
         vec3          angle{ };
-        if ( this->select_record( player, eye, ctx, window, true, point, angle ) )
+        if ( target.m_is_player )
         {
-            this->aim( angle, point.m_tick );
-            g_cl.m_cmd->buttons |= IN_ATTACK;
-            return true;
+            auto *player{ target.m_entity->As< C_TFPlayer * >( ) };
+            if ( ( backstab_only && !backstab_allowed( player ) ) ||
+                 ( lethal_only && !lethal_knife_hit( player ) ) ||
+                 !this->select_record( player, eye, ctx, window, backstab_only, point, angle ) )
+            {
+                continue;
+            }
+        } else
+        {
+            if ( backstab_only || lethal_only ) continue;
+            point = building_point( target.m_entity );
+            if ( !can_hit( eye, point, ctx, target.m_entity, angle ) ) continue;
         }
+
+        this->aim( angle, point.m_tick );
+        const vec3 center{ ( point.m_mins + point.m_maxs ) * 0.5f };
+        const vec3 &applied{ g_cl.m_cmd->viewangles };
+        if ( ( backstab_only && !behind_and_facing( g_cl.m_local->WorldSpaceCenter( ), center, applied,
+                                                   vec3{ 0.0f, point.m_eye_yaw, 0.0f } ) ) ||
+             !swing_connects( eye, applied, ctx, target.m_entity, point ) )
+        {
+            return false;
+        }
+        g_cl.m_cmd->buttons |= IN_ATTACK;
+        return true;
     }
 
     return false;
