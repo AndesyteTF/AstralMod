@@ -430,7 +430,7 @@ static const development_signature s_signatures[]{
     { api_module::client, "4C 8B DC 4D 89 43 ? 55 57 41 55 41 56 41 57 49 8D 6B ? 48 81 EC ? ? ? ? 48 8B 01 33 FF", 0, false, 0, 0, HASH_RT( "tf2.client.bonesetup_calc_bone_adj" ) },
     { api_module::client, "40 55 56 48 81 EC ? ? ? ? 48 8B EA 48 8B F1 48 85 D2 75 ? 32 C0", 0, false, 0, 0, HASH_RT( "tf2.client.setup_bones_attachment_helper" ) },
     { api_module::client, "48 89 5C 24 ? 57 48 83 EC 20 48 8B FA 48 8B D9 E8 ? ? ? ? F3 0F 10 83 ? ? ? ? 0F 2E 07", 0, false, 0, 0, HASH_RT( "tf2.client.set_abs_origin" ) },
-    { api_module::client, "48 89 5C 24 ? 57 48 81 EC ? ? ? ? 48 8B FA 48 8B D9 E8 ? ? ? ? F3 0F 10 83", 0, false, 0, 0, HASH_RT( "tf2.client.set_abs_angles" ) },
+    { api_module::client, "48 89 5C 24 ? 57 48 81 EC ? ? ? ? 48 8B FA 48 8B D9 E8 ? ? ? ? F3 0F 10 07 0F 2E 83 ? ? ? ? 7A ? 75 ? F3 0F 10 47 ? 0F 2E 83 ? ? ? ?", 0, false, 0, 0, HASH_RT( "tf2.client.set_abs_angles" ) },
     { api_module::client, "48 89 5C 24 ? 57 48 83 EC ? 8B FA 41 8B D8", 0, false, 0, 0, HASH_RT( "tf2.client.shared_random_int" ) },
     { api_module::client, "C6 05 ? ? ? ? ? E8 ? ? ? ? 3A 05", 0, true, 2, 7, HASH_RT( "tf2.client.interpolate_flag" ) },
     { api_module::client, "40 53 48 83 EC 20 48 8B D9 48 8B 09 83 B9 50 01 00 00 00 74 23", 0, false, 0, 0, HASH_RT( "tf2.client.sequences_available" ) },
