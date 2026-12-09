@@ -300,6 +300,7 @@ void ASTRAL_STDCALL player_cloud::worker( void *context )
         atl::memset( ids, 0, sizeof( ids ) );
         self->m_success = attempted && ( !self->m_response.empty( ) || !self->m_history_response.empty( ) );
         self->m_status  = self->m_success ? 200 : 0;
+        self->m_success = self->m_success && self->parse_integrations( );
         _InterlockedExchange( &self->m_state, 2 );
         return;
     }
@@ -318,7 +319,10 @@ void ASTRAL_STDCALL player_cloud::worker( void *context )
             self->m_surface_fetched = true;
             surface_ready = surface_download( self->m_surface_response );
         }
-        self->m_success = astral_ready || tf2pl_ready || surface_ready;
+        const bool astral_parsed{ astral_ready && self->parse_list( ) };
+        const bool tf2pl_parsed{ tf2pl_ready && self->parse_synced_list( self->m_tf2pl_response ) };
+        const bool surface_parsed{ surface_ready && self->parse_synced_list( self->m_surface_response ) };
+        self->m_success = astral_parsed || tf2pl_parsed || surface_parsed;
         self->m_status  = astral_ready ? 200 : 0;
     } else
     {
@@ -405,6 +409,7 @@ void ASTRAL_STDCALL player_cloud::worker( void *context )
         atl::memset( ids, 0, sizeof( ids ) );
         self->m_success = attempted && ( !self->m_response.empty( ) || !self->m_history_response.empty( ) );
         self->m_status  = self->m_success ? 200 : 0;
+        self->m_success = self->m_success && self->parse_integrations( );
         _InterlockedExchange( &self->m_state, 2 );
         return;
     }
@@ -423,7 +428,10 @@ void ASTRAL_STDCALL player_cloud::worker( void *context )
             self->m_surface_fetched = true;
             surface_ready = surface_download( self->m_surface_response );
         }
-        self->m_success = astral_ready || tf2pl_ready || surface_ready;
+        const bool astral_parsed{ astral_ready && self->parse_list( ) };
+        const bool tf2pl_parsed{ tf2pl_ready && self->parse_synced_list( self->m_tf2pl_response ) };
+        const bool surface_parsed{ surface_ready && self->parse_synced_list( self->m_surface_response ) };
+        self->m_success = astral_parsed || tf2pl_parsed || surface_parsed;
         self->m_status  = astral_ready ? 200 : 0;
     } else
     {
@@ -728,7 +736,8 @@ bool player_cloud::parse_synced_list( atl::vector< char > &response )
         return false;
     }
 
-    atl::scoped_lock lock{ this->m_publish };
+    // m_state keeps all writers out while the worker builds this replacement.
+    // Readers may continue using m_known until the short swap below.
     if ( this->m_known.size( ) > CLOUD_PLAYER_LIMIT ||
          players.size( ) > CLOUD_PLAYER_LIMIT - this->m_known.size( ) )
     {
@@ -766,9 +775,13 @@ bool player_cloud::parse_synced_list( atl::vector< char > &response )
     {
         return false;
     }
-    this->m_known.swap( merged );
-    this->m_loaded = true;
-    return this->local_save( );
+    const bool saved{ this->local_save( merged ) };
+    {
+        atl::scoped_lock lock{ this->m_publish };
+        this->m_known.swap( merged );
+        this->m_loaded = true;
+    }
+    return saved;
 }
 
 bool player_cloud::parse_integrations( )
@@ -1135,13 +1148,18 @@ bool player_cloud::has_steam_history_key( ) const
 
 bool player_cloud::local_save( ) const
 {
+    return this->local_save( this->m_known );
+}
+
+bool player_cloud::local_save( const atl::vector< known_t > &players ) const
+{
     json::writer writer{ };
     writer.begin_object( );
     writer.key( ASTRAL_XORSTR( "players" ).get( ) );
     writer.begin_array( );
-    for ( usize index{ }; index < this->m_known.size( ); ++index )
+    for ( usize index{ }; index < players.size( ); ++index )
     {
-        const known_t &player{ this->m_known[ index ] };
+        const known_t &player{ players[ index ] };
         if ( !player.m_marks && !player.m_alias[ 0 ] ) continue;
         writer.begin_object( );
         writer.member( ASTRAL_XORSTR( "account_id" ).get( ), player.m_account );
@@ -1437,16 +1455,7 @@ void player_cloud::poll( )
     }
     if ( _InterlockedCompareExchange( &this->m_state, 2, 2 ) == 2 )
     {
-        if ( this->m_operation == operation_t::list )
-        {
-            const bool astral_ready{ this->m_status == 200 && this->parse_list( ) };
-            const bool tf2pl_ready{ this->parse_synced_list( this->m_tf2pl_response ) };
-            const bool surface_ready{ this->parse_synced_list( this->m_surface_response ) };
-            this->m_success = astral_ready || tf2pl_ready || surface_ready;
-        } else if ( this->m_operation == operation_t::integrations )
-        {
-            this->m_success = this->m_success && this->parse_integrations( );
-        } else
+        if ( this->m_operation == operation_t::report )
         {
             const bool  sent{ this->m_success && this->m_status == 201 };
             const char *message{ sent ? ASTRAL_XORSTR_STATIC( "Mark saved to local database" )
@@ -1510,16 +1519,7 @@ void player_cloud::poll( )
     }
     if ( _InterlockedCompareExchange( &this->m_state, 2, 2 ) == 2 )
     {
-        if ( this->m_operation == operation_t::list )
-        {
-            const bool astral_ready{ this->m_status == 200 && this->parse_list( ) };
-            const bool tf2pl_ready{ this->parse_synced_list( this->m_tf2pl_response ) };
-            const bool surface_ready{ this->parse_synced_list( this->m_surface_response ) };
-            this->m_success = astral_ready || tf2pl_ready || surface_ready;
-        } else if ( this->m_operation == operation_t::integrations )
-        {
-            this->m_success = this->m_success && this->parse_integrations( );
-        } else
+        if ( this->m_operation == operation_t::report )
         {
             const bool  sent{ this->m_success && this->m_status == 201 };
             const char *message{ sent ? ASTRAL_XORSTR_STATIC( "Report sent for review" )

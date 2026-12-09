@@ -80,6 +80,7 @@ private:
     void scan_players( );
     void scan_pending_players( );
     bool local_save( ) const; // caller must hold m_publish
+    bool local_save( const atl::vector< known_t > &players ) const;
     bool access_allowed( );
 
     mutable atl::mutex   m_publish{ };
