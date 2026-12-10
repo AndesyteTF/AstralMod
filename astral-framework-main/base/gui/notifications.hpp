@@ -1,6 +1,7 @@
 #pragma once
 
 #include "util/typedefs.hpp"
+#include "gui/watermark.hpp"
 
 enum class notify_kind_t : u8
 {
@@ -45,7 +46,7 @@ void push_notification( notify_kind_t kind, notify_channel_t channel, const char
 void push_notification_notice( notify_kind_t kind, const char *icon, const char *title,
                                const char *message );
 
-void draw_notifications( i32 screen_width, i32 screen_height );
+void draw_notifications( i32 screen_width, i32 screen_height, watermark_placement_t watermark = { } );
 void configure_notifications( const notification_settings_t &settings );
 usize notification_log_count( );
 u32 notification_log_revision( );

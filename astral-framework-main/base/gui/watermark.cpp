@@ -105,6 +105,11 @@ static void write_clock( char ( &out )[ 8 ], u16 hour, u16 minute )
 static rect_t anchor_rect( i32 anchor, i32 width, i32 height, i32 margin, i32 screen_width,
                            i32 screen_height )
 {
+    if ( g_theme.m_ateris_style &&
+         ( anchor == ANCHOR_TOP_LEFT || anchor == ANCHOR_TOP_RIGHT ||
+           anchor == ANCHOR_BOTTOM_LEFT || anchor == ANCHOR_BOTTOM_RIGHT ) )
+        margin = 0;
+
     i32 left{ margin };
     i32 top{ margin };
 
@@ -369,6 +374,10 @@ static i32 strip_width( const cell_t ( &cells )[ WATERMARK_MAX_CELLS ], i32 coun
     {
         return values_width;
     }
+    if ( g_theme.m_ateris_style )
+    {
+        return g_gui.scaled( 41 ) + values_width;
+    }
 
     return 1 + g_gui.scaled( WATERMARK_EDGE ) + g_gui.scaled( WATERMARK_LOGO_PAD ) * 2 +
            g_gui.scaled( MENU_LOGO_SIZE ) + 1 + values_width + 1;
@@ -385,6 +394,33 @@ static rect_t centered_rect( i32 width, i32 height, i32 screen_width, i32 screen
 static i32 draw_strip( rect_t strip, color_t frame, const cell_t ( &cells )[ WATERMARK_MAX_CELLS ],
                        i32 count, u8 opacity, u8 ink )
 {
+    if ( g_theme.m_ateris_style )
+    {
+        const i32 mark_right{ strip.left + g_gui.scaled( 39 ) };
+        const i32 text_left{ strip.left + g_gui.scaled( 41 ) };
+        const i32 row_height{ strip.bottom - strip.top };
+        const i32 logo_size{ math::smaller( mark_right - strip.left, row_height ) - g_gui.scaled( 4 ) };
+        g_render.box( rect_t{ strip.left, strip.top, mark_right, strip.bottom },
+                      gui::with_alpha( color_t{ 0, 0, 0 }, opacity ), true );
+        g_render.gradient( rect_t{ mark_right, strip.top, text_left, strip.bottom },
+                           gui::with_alpha( g_theme.m_ateris_fade_start, opacity ),
+                           gui::with_alpha( g_theme.m_ateris_fade_end, opacity ), true );
+        if ( strip.right > text_left )
+            g_render.gradient( rect_t{ text_left, strip.top, strip.right, strip.bottom },
+                               gui::with_alpha( color_t{ 0, 0, 0 }, opacity ), color_t{ 0, 0, 0, 0 }, false );
+        gui::draw_logo( point_t{ ( strip.left + mark_right - logo_size ) / 2,
+                                 strip.top + ( row_height - logo_size ) / 2 },
+                        gui::with_alpha( color_t{ 255, 255, 255 }, opacity ), logo_size );
+        i32 cursor{ text_left + g_gui.scaled( WATERMARK_PADDING ) };
+        for ( i32 index{ }; index < count; ++index )
+        {
+            g_render.text( MENU_FONT( ), point_t{ cursor, g_gui.text_center_y( strip.top, row_height ) },
+                           gui::with_alpha( cells[ index ].m_color, ink ), cells[ index ].m_text );
+            cursor += cells[ index ].m_width + g_gui.scaled( WATERMARK_GAP );
+        }
+        return text_left;
+    }
+
     if ( g_theme.m_nextgen_style )
     {
         color_t shadow{ g_theme.m_shadow };
@@ -542,7 +578,7 @@ void draw_watermark_boot( i32 screen_width, i32 screen_height, const watermark_b
                   true );
 }
 
-void draw_watermark( i32 screen_width, i32 screen_height, const watermark_values_t &values )
+watermark_placement_t draw_watermark( i32 screen_width, i32 screen_height, const watermark_values_t &values )
 {
     const u32 delta{ gui::animation_delta( s_tick ) };
 
@@ -606,12 +642,13 @@ void draw_watermark( i32 screen_width, i32 screen_height, const watermark_values
     }
 
     const i32 width{ values.m_mode == 1 ? math::bigger( g_gui.scaled( ISLAND_MIN_WIDTH ), strip_width( cells, count ) + g_gui.scaled( 65 ) ) : strip_width( cells, count ) };
-    const i32 height{ g_gui.scaled( values.m_mode == 1 ? ISLAND_HEIGHT : ( g_theme.m_nextgen_style ? NEXTGEN_WATERMARK_HEIGHT : WATERMARK_HEIGHT ) ) };
+    const i32 height{ g_gui.scaled( values.m_mode == 1 ? ISLAND_HEIGHT : g_theme.m_ateris_style ? 39 :
+                                   g_theme.m_nextgen_style ? NEXTGEN_WATERMARK_HEIGHT : WATERMARK_HEIGHT ) };
     const i32 margin{ g_gui.scaled( WATERMARK_MARGIN ) };
 
     if ( width + margin * 2 > screen_width || height + margin * 2 > screen_height )
     {
-        return;
+        return { };
     }
 
     if ( !s_placed )
@@ -661,4 +698,6 @@ void draw_watermark( i32 screen_width, i32 screen_height, const watermark_values
     else
         draw_strip( strip, hovered ? g_theme.m_accent : MENU_OUTER_BORDER, cells, count, 255,
                     gui::eased_out( s_reveal ) );
+    return watermark_placement_t{ strip, s_dragging || !values.m_watermark_position
+                                       ? ANCHOR_NONE : *values.m_watermark_position };
 }

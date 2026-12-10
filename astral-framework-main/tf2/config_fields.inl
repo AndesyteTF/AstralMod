@@ -295,6 +295,12 @@ static void config_fields( config::misc_t &value, visitor &field )
     field( ASTRAL_XORSTR( "accent_end" ).get( ), value.m_accent_end );
     field( ASTRAL_XORSTR( "shadow" ).get( ), value.m_shadow );
     field( ASTRAL_XORSTR( "ui_background" ).get( ), value.m_ui_background );
+    field( ASTRAL_XORSTR( "ateris_outline" ).get( ), value.m_ateris_palette.m_outline );
+    field( ASTRAL_XORSTR( "ateris_background" ).get( ), value.m_ateris_palette.m_background );
+    field( ASTRAL_XORSTR( "ateris_border" ).get( ), value.m_ateris_palette.m_border );
+    field( ASTRAL_XORSTR( "ateris_fade_start" ).get( ), value.m_ateris_palette.m_fade_start );
+    field( ASTRAL_XORSTR( "ateris_fade_end" ).get( ), value.m_ateris_palette.m_fade_end );
+    field( ASTRAL_XORSTR( "ateris_shine" ).get( ), value.m_ateris_palette.m_shine );
     field( ASTRAL_XORSTR( "ui_surface" ).get( ), value.m_ui_surface );
     field( ASTRAL_XORSTR( "ui_raised" ).get( ), value.m_ui_raised );
     field( ASTRAL_XORSTR( "ui_border" ).get( ), value.m_ui_border );

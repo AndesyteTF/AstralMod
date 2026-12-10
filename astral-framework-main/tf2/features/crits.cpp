@@ -890,7 +890,7 @@ ASTRAL_FORCE_INLINE void feed_bucket( bucket_t &bucket, float damage )
     }
 }
 
-ASTRAL_FORCE_INLINE bool withdraw_bucket( bucket_t &bucket, float damage, bool melee )
+ASTRAL_FORCE_INLINE bool withdraw_bucket( bucket_t &bucket, float damage, bool melee, float *next_progress = nullptr )
 {
     ++bucket.m_requests;
 
@@ -900,6 +900,8 @@ ASTRAL_FORCE_INLINE bool withdraw_bucket( bucket_t &bucket, float damage, bool m
 
     if ( cost > bucket.m_tokens )
     {
+        if ( next_progress && cost > 0.0f )
+            *next_progress = math::clamp( bucket.m_tokens / cost, 0.0f, 1.0f );
         return false;
     }
 
@@ -1209,7 +1211,7 @@ bool crits::bucket_pays( C_TFWeaponBase *weapon ) const
     return withdraw_bucket( bucket, this->shot_damage( weapon, true ), this->classify( weapon ) == crit_type::melee );
 }
 
-i32 crits::crits_paid( C_TFWeaponBase *weapon, bucket_t bucket ) const
+i32 crits::crits_paid( C_TFWeaponBase *weapon, bucket_t bucket, float *next_progress ) const
 {
     const bool  melee{ this->classify( weapon ) == crit_type::melee };
     const float base{ this->shot_damage( weapon, false ) };
@@ -1221,7 +1223,7 @@ i32 crits::crits_paid( C_TFWeaponBase *weapon, bucket_t bucket ) const
         feed_bucket( bucket, base );
         ++bucket.m_checks;
 
-        if ( !withdraw_bucket( bucket, withdraw, melee ) )
+        if ( !withdraw_bucket( bucket, withdraw, melee, next_progress ) )
         {
             break;
         }
@@ -1636,8 +1638,9 @@ void crits::update_indicator( )
         const i32 at_ramp{ this->crits_paid( g_cl.m_weapon, bucket_t{ cap, live.m_checks, live.m_requests } ) };
         view.m_fill      = math::clamp( live.m_tokens / cap, 0.0f, 1.0f );
         view.m_bucket_fill = view.m_fill;
+        view.m_budget = live.m_tokens;
         view.m_potential = at_ramp > 0 ? at_ramp : this->crits_paid( g_cl.m_weapon, bucket_t{ cap, BASE_COST_CHECKS, 0 } );
-        view.m_available = this->crits_paid( g_cl.m_weapon, live );
+        view.m_available = this->crits_paid( g_cl.m_weapon, live, &view.m_next_crit_progress );
 
         if ( type == crit_type::rapid_fire && window > 0.0f )
         {
@@ -1659,6 +1662,16 @@ void crits::update_indicator( )
         } else
         {
             view.m_status = view.m_available > 0 ? crit_status::ready : crit_status::low_bucket;
+        }
+
+        view.m_budget_after_spend = view.m_bucket_fill;
+        if ( view.m_status == crit_status::ready && cap > 0.0f )
+        {
+            bucket_t preview{ live };
+            feed_bucket( preview, this->shot_damage( g_cl.m_weapon, false ) );
+            ++preview.m_checks;
+            if ( withdraw_bucket( preview, this->shot_damage( g_cl.m_weapon, true ), type == crit_type::melee ) )
+                view.m_budget_after_spend = math::clamp( preview.m_tokens / cap, 0.0f, view.m_bucket_fill );
         }
     }
 
@@ -1711,6 +1724,27 @@ ASTRAL_FORCE_INLINE u8 status_mix( crits::crit_status status )
     return gui::eased_mix( s_status_mix[ static_cast< usize >( status ) ] );
 }
 
+static void draw_crit_spend_preview( rect_t well, float fill, float remaining, u8 opacity )
+{
+    if ( remaining >= fill ) return;
+
+    const i32 span{ well.right - well.left - 2 };
+    const i32 left{ well.left + 1 + static_cast< i32 >( span * remaining + 0.5f ) };
+    const i32 right{ well.left + 1 + static_cast< i32 >( span * fill + 0.5f ) };
+    if ( right <= left ) return;
+
+    const color_t start{ g_theme.m_ateris_style ? g_theme.m_ateris_fade_start : g_theme.m_accent };
+    const color_t end{ g_theme.m_ateris_style ? g_theme.m_ateris_fade_end : g_theme.m_accent_end };
+    const u8 blend{ static_cast< u8 >( 255.0f * remaining / fill ) };
+    const auto invert = [opacity]( color_t color )
+    {
+        return color_t{ static_cast< u8 >( 255 - color.r ), static_cast< u8 >( 255 - color.g ),
+                        static_cast< u8 >( 255 - color.b ), opacity };
+    };
+    g_render.gradient( rect_t{ left, well.top + 1, right, well.bottom - 1 },
+                       invert( gui::mix_color( start, end, blend ) ), invert( end ), false );
+}
+
 void crits::paint( ) const
 {
     const bool wanted{ g_cfg.m_crits.m_enabled && g_cfg.m_crits.m_indicator && g_tf2.m_engine->IsInGame( ) &&
@@ -1729,8 +1763,21 @@ void crits::paint( ) const
     }
 
     const indicator_t view{ g_cl.m_weapon ? this->m_indicator : indicator_t{ } };
+    float availability_fill{ };
+    float availability_after_spend{ };
+    if ( view.m_status == crit_status::streaming_window )
+    {
+        availability_fill = view.m_fill;
+    }
+    else if ( view.m_potential > 0 )
+    {
+        const float progress{ static_cast< float >( view.m_available ) + view.m_next_crit_progress };
+        const float capacity{ static_cast< float >( view.m_potential ) };
+        availability_fill = math::clamp( progress / capacity, 0.0f, 1.0f );
+        availability_after_spend = math::clamp( ( progress - 1.0f ) / capacity, 0.0f, 1.0f );
+    }
     s_indicator.m_at = g_cfg.m_misc.m_crit_indicator_position;
-    const u32 delta{ step_indicator( s_indicator, view.m_fill, g_cl.m_screen_width, g_cl.m_screen_height,
+    const u32 delta{ step_indicator( s_indicator, availability_fill, g_cl.m_screen_width, g_cl.m_screen_height,
                                      INDICATOR_WIDTH, CRIT_HEIGHT ) };
     g_cfg.m_misc.m_crit_indicator_position = s_indicator.m_at;
 
@@ -1759,10 +1806,16 @@ void crits::paint( ) const
                         frame.m_content.top + CRIT_ROW_HEIGHT };
     const rect_t second{ first.left, first.top + CRIT_ROW_STEP, first.right, first.bottom + CRIT_ROW_STEP };
     draw_indicator_well( first, enter );
-    draw_indicator_fill( first, view.m_fill, enter );
+    draw_indicator_fill( first, availability_fill, enter );
     draw_indicator_stripe( first, enter, edge );
     draw_indicator_well( second, enter );
     draw_indicator_fill( second, view.m_bucket_fill, enter );
+    if ( g_cfg.m_crits.m_force && view.m_status == crit_status::ready &&
+         g_cfg.m_crits.m_key.m_key && g_input.down( g_cfg.m_crits.m_key.m_key ) )
+    {
+        draw_crit_spend_preview( first, availability_fill, availability_after_spend, enter );
+        draw_crit_spend_preview( second, view.m_bucket_fill, view.m_budget_after_spend, enter );
+    }
     draw_indicator_stripe( second, enter, g_theme.m_accent_end );
     const indicator_layout_t layout{ enter, frame.m_state,
         point_t{ first.left + 6, first.top + 2 },
@@ -1807,12 +1860,11 @@ void crits::paint( ) const
                    render::text_align::left );
 
     char bucket[ 16 ]{ };
-    str::format_to( bucket, sizeof( bucket ), ASTRAL_XORSTR_STATIC( "{}%" ),
-                    static_cast< i32 >( view.m_bucket_fill * 100.0f + 0.5f ) );
+    str::format_to( bucket, sizeof( bucket ), ASTRAL_XORSTR_STATIC( "{:.0f}" ), view.m_budget );
     gui::draw_icon_at( ICON_RULER, point_t{ second.left + 6, second.top + 2 },
                        gui::with_alpha( g_theme.m_accent_end, enter ) );
     g_render.text( MENU_FONT_TINY( ), point_t{ second.left + 26, indicator_text_y( second ) },
-                   gui::with_alpha( CONTROL_VALUE, enter ), ASTRAL_XORSTR_STATIC( "total bucket" ) );
+                   gui::with_alpha( CONTROL_VALUE, enter ), ASTRAL_XORSTR_STATIC( "budget" ) );
     g_render.text( MENU_FONT_TINY( ), point_t{ second.right - 5, indicator_text_y( second ) },
                    gui::with_alpha( CONTROL_LABEL, enter ), bucket, false, render::text_align::right );
 }

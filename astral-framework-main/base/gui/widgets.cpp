@@ -905,11 +905,23 @@ namespace gui
                        static_cast< u32 >( g_gui.scaled( size ) ) );
     }
 
-    void draw_logo( point_t origin, color_t value )
+    void draw_ateris_chrome( rect_t bounds, u8 opacity )
+    {
+        const rect_t inner{ bounds.left + 1, bounds.top + 1, bounds.right - 1, bounds.bottom - 1 };
+        g_render.box( bounds, with_alpha( MENU_BACKGROUND, opacity ), true );
+        g_render.box( rect_t{ bounds.left, bounds.top, bounds.right - 1, bounds.bottom - 1 },
+                      with_alpha( MENU_OUTER_BORDER, opacity ) );
+        g_render.box( inner, with_alpha( g_theme.m_ateris_outline, opacity ) );
+        g_render.gradient( rect_t{ inner.left, inner.top, inner.right, inner.top + 1 },
+                           with_alpha( g_theme.m_ateris_fade_start, opacity ),
+                           with_alpha( g_theme.m_ateris_fade_end, opacity ), false );
+    }
+
+    void draw_logo( point_t origin, color_t value, i32 size )
     {
         g_render.icon( render::icons::ID_LOGO_A, render::icons::KIND_LOGO, origin,
                        color_t{ 255, 255, 255, value.a }, 0.0f, false,
-                       static_cast< u32 >( g_gui.scaled( render::icons::SIZE_LOGO ) ) );
+                       static_cast< u32 >( size > 0 ? size : g_gui.scaled( render::icons::SIZE_LOGO ) ) );
     }
 
     static color_t shadow_tint( color_t tint, float reach )

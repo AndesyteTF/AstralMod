@@ -162,6 +162,9 @@ private:
         crit_status m_status{ };
         float       m_fill{ };       // bucket over its cap, or remaining rapid-fire window over its duration
         float       m_bucket_fill{ }; // raw token bucket over its configured cap
+        float       m_budget{ };
+        float       m_budget_after_spend{ }; // normalized remaining balance for the HUD preview
+        float       m_next_crit_progress{ };
         i32         m_available{ };  // crits the bucket pays for back to back
         i32         m_potential{ };  // crits a full bucket pays for at the current ramp, or at the base cost when it pays none
         i32         m_ban_damage{ }; // non-crit damage still owed before the server lifts the ban
@@ -199,7 +202,7 @@ private:
     bool      is_crit_banned( C_TFWeaponBase *weapon ) const;
     i32       damage_to_lift_ban( C_TFWeaponBase *weapon ) const;
     bool      bucket_pays( C_TFWeaponBase *weapon ) const;
-    i32       crits_paid( C_TFWeaponBase *weapon, bucket_t bucket ) const;
+    i32       crits_paid( C_TFWeaponBase *weapon, bucket_t bucket, float *next_progress = nullptr ) const;
     float     last_crit_check( C_TFWeaponBase *weapon ) const;
     bool      seed_conflict( ) const;
 

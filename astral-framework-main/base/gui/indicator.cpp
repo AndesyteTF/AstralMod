@@ -185,6 +185,24 @@ indicator_frame_t draw_indicator_frame( const indicator_card_t &card, const char
     const rect_t bounds{ card.m_at.x, card.m_at.y + rise, card.m_at.x + card.m_width,
                          card.m_at.y + rise + card.m_height };
 
+    if ( g_theme.m_ateris_style )
+    {
+        const i32 title_top{ bounds.top + 2 };
+        const i32 title_y{ tiny_text_y( title_top, INDICATOR_TITLE_HEIGHT ) };
+        const i32 title_bottom{ title_top + INDICATOR_TITLE_HEIGHT };
+        if ( filled )
+            gui::draw_ateris_chrome( bounds, enter );
+        else
+            g_render.box( rect_t{ bounds.left, bounds.top, bounds.right - 1, bounds.bottom - 1 },
+                          gui::with_alpha( CARD_BORDER, enter ) );
+        g_render.text( MENU_FONT_TINY( ), point_t{ bounds.left + 1 + INDICATOR_PADDING, title_y },
+                       gui::with_alpha( g_theme.m_accent, enter ), title );
+        return indicator_frame_t{ enter,
+            rect_t{ bounds.left + 1 + INDICATOR_PADDING, title_bottom + 1,
+                    bounds.right - 1 - INDICATOR_PADDING, bounds.bottom - 1 - INDICATOR_RULE_DEPTH },
+            point_t{ bounds.right - 1 - INDICATOR_PADDING, title_y } };
+    }
+
     color_t shadow{ g_theme.m_shadow };
     shadow.a = static_cast< u8 >( ( static_cast< u32 >( shadow.a ) * enter + 127u ) / 255u );
     gui::draw_drop_shadow( bounds, INDICATOR_SHADOW_SPREAD, INDICATOR_SHADOW_DROP, shadow );
@@ -277,7 +295,7 @@ indicator_layout_t draw_indicator( const indicator_card_t &card, const char *tit
                                              0.5f ) };
     const i32    fill_edge{ math::smaller( inner.left + washed, inner.right - 1 ) };
 
-    if ( g_theme.m_nextgen_style )
+    if ( g_theme.m_nextgen_style || g_theme.m_ateris_style )
         draw_indicator_fill( well, card.m_fill, enter );
     else
     {
@@ -327,6 +345,14 @@ void draw_indicator_fill( rect_t well, float fill, u8 enter )
     const i32 width{ static_cast< i32 >( math::clamp( fill, 0.0f, 1.0f ) *
                                          static_cast< float >( inner.right - inner.left ) + 0.5f ) };
     if ( width <= 0 ) return;
+
+    if ( g_theme.m_ateris_style )
+    {
+        g_render.gradient( rect_t{ inner.left, inner.top, inner.left + width, inner.bottom },
+                           gui::with_alpha( g_theme.m_ateris_fade_start, enter ),
+                           gui::with_alpha( g_theme.m_ateris_fade_end, enter ), false );
+        return;
+    }
 
     const u8 alpha{ static_cast< u8 >( static_cast< u32 >( NEXTGEN_INDICATOR_FILL_ALPHA ) *
                                        enter / 255u ) };

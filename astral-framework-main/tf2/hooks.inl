@@ -109,11 +109,12 @@ i32 ASTRAL_STDCALL hkPresent(
             g_draw.traverse( );
             g_loading.draw( );
 
-            draw_notifications( g_cl.m_screen_width, g_cl.m_screen_height );
+            watermark_placement_t watermark{ };
             if ( g_cfg.m_misc.m_draw_watermark && g_loading.released( ) )
             {
-                draw_watermark( g_cl.m_screen_width, g_cl.m_screen_height, watermark_values( ) );
+                watermark = draw_watermark( g_cl.m_screen_width, g_cl.m_screen_height, watermark_values( ) );
             }
+            draw_notifications( g_cl.m_screen_width, g_cl.m_screen_height, watermark );
 
             g_proj_camera.paint( );
             g_tickbase.paint( );

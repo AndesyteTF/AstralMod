@@ -104,7 +104,8 @@ ASTRAL_FORCE_INLINE constexpr const char *kind_icon( notify_kind_t kind )
     }
 }
 
-inline void draw_toast( const toast_t &slot, i32 screen_width, i32 screen_height, u64 now )
+inline void draw_toast( const toast_t &slot, i32 screen_width, i32 screen_height, u64 now,
+                        i32 edge_inset )
 {
     const u8 show{ gui::eased_out( slot.m_alpha ) };
 
@@ -130,10 +131,10 @@ inline void draw_toast( const toast_t &slot, i32 screen_width, i32 screen_height
     const i32 slide{ g_gui.scaled( ENTER_SLIDE ) * ( 255 - show ) / 255 };
     const i32 left{ left_side ? margin - slide : screen_width - margin - width + slide };
     const i32 row_offset{ static_cast< i32 >( slot.m_row * static_cast< f32 >( step ) + 0.5f ) };
-    const i32 top{ bottom_side ? screen_height - margin - height - row_offset
-                               : margin + row_offset };
+    const i32 top{ bottom_side ? screen_height - edge_inset - height - row_offset
+                               : edge_inset + row_offset };
 
-    if ( top + height > screen_height - margin )
+    if ( top < margin || top + height > screen_height - margin )
     {
         return;
     }
@@ -206,11 +207,17 @@ inline void draw_toast( const toast_t &slot, i32 screen_width, i32 screen_height
         return;
     }
 
-    g_render.box( rect_t{ left, top, right, bottom }, gui::with_alpha( POPUP_BACKGROUND, show ), true );
-    g_render.line( point_t{ left + 2, top + 1 }, point_t{ right - 2, top + 1 },
-                   gui::with_alpha( gui::with_alpha( MENU_TEXT, 34 ), show ) );
-    g_render.box( rect_t{ left + 1, top + 1, left + 1 + bar, bottom - 1 }, gui::with_alpha( lit, show ), true );
-    g_render.box( rect_t{ left, top, right - 1, bottom - 1 }, gui::with_alpha( MENU_OUTER_BORDER, show ) );
+    if ( g_theme.m_ateris_style )
+        gui::draw_ateris_chrome( rect_t{ left, top, right, bottom }, show );
+    else
+    {
+        g_render.box( rect_t{ left, top, right, bottom }, gui::with_alpha( POPUP_BACKGROUND, show ), true );
+        g_render.line( point_t{ left + 2, top + 1 }, point_t{ right - 2, top + 1 },
+                       gui::with_alpha( gui::with_alpha( MENU_TEXT, 34 ), show ) );
+        g_render.box( rect_t{ left, top, right - 1, bottom - 1 }, gui::with_alpha( MENU_OUTER_BORDER, show ) );
+    }
+    g_render.box( rect_t{ left + 1, top + ( g_theme.m_ateris_style ? 2 : 1 ), left + 1 + bar, bottom - 1 },
+                  gui::with_alpha( lit, show ), true );
 
     const i32 content_left{ left + 1 + bar + padding };
     const i32 icon_top{ top + ( height - g_gui.scaled( MENU_ICON_SIZE ) ) / 2 };
@@ -358,8 +365,17 @@ void push_notification( notify_kind_t kind, notify_channel_t channel, const char
     push_notification( kind, channel, nullptr, title, message );
 }
 
-void draw_notifications( i32 screen_width, i32 screen_height )
+void draw_notifications( i32 screen_width, i32 screen_height, watermark_placement_t watermark )
 {
+    constexpr i32 corners[]{ ANCHOR_TOP_RIGHT, ANCHOR_TOP_LEFT, ANCHOR_BOTTOM_RIGHT, ANCHOR_BOTTOM_LEFT };
+    const i32 margin{ g_gui.scaled( TOAST_MARGIN ) };
+    i32 edge_inset{ margin };
+    if ( s_settings.m_position < 4 && watermark.m_anchor == corners[ s_settings.m_position ] )
+    {
+        const i32 occupied{ s_settings.m_position >= 2
+            ? screen_height - watermark.m_bounds.top : watermark.m_bounds.bottom };
+        edge_inset = math::bigger( margin, occupied + g_gui.scaled( TOAST_GAP ) );
+    }
     const u64 now{ gui::clock( ) };
     const u32 delta{ gui::animation_delta( s_tick ) };
 
@@ -419,7 +435,7 @@ void draw_notifications( i32 screen_width, i32 screen_height )
     {
         if ( slot.m_used && !slot.m_active )
         {
-            draw_toast( slot, screen_width, screen_height, now );
+            draw_toast( slot, screen_width, screen_height, now, edge_inset );
         }
     }
 
@@ -427,7 +443,7 @@ void draw_notifications( i32 screen_width, i32 screen_height )
     {
         if ( slot.m_used && slot.m_active )
         {
-            draw_toast( slot, screen_width, screen_height, now );
+            draw_toast( slot, screen_width, screen_height, now, edge_inset );
         }
     }
 }

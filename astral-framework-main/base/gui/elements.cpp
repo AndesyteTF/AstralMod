@@ -353,14 +353,29 @@ namespace gui
         const color_t border_off{ mix_color( CHECKBOX_BORDER_IDLE, CONTROL_BORDER_HOVER,
                                              hover_mix ) };
 
-        g_render.box( rect_t{ left, box_top, left + box_size, box_top + box_size },
-                      g_gui.color( mix_color( fill_off, fill_on, active_mix ) ), true );
-        g_render.line( point_t{ left + 1, box_top + 1 },
-                       point_t{ left + box_size - 2, box_top + 1 },
-                       g_gui.color( with_alpha( color_t{ 225, 255, 249 },
-                                                static_cast< u8 >( 28 + active_mix / 3 ) ) ) );
-        g_render.box( rect_t{ left, box_top, left + box_size - 1, box_top + box_size - 1 },
-                      g_gui.color( mix_color( border_off, fill_on, active_mix ) ) );
+        if ( g_theme.m_ateris_style )
+        {
+            const i32 inset{ g_gui.scaled( 2 ) };
+            g_render.box( rect_t{ left, box_top, left + box_size, box_top + box_size },
+                          g_gui.color( MENU_BACKGROUND ), true );
+            if ( active_mix )
+                g_render.box( rect_t{ left + inset, box_top + inset,
+                                      left + box_size - inset, box_top + box_size - inset },
+                              g_gui.color( with_alpha( g_theme.m_accent, active_mix ) ), true );
+            g_render.box( rect_t{ left, box_top, left + box_size - 1, box_top + box_size - 1 },
+                          g_gui.color( CONTROL_BORDER ) );
+        }
+        else
+        {
+            g_render.box( rect_t{ left, box_top, left + box_size, box_top + box_size },
+                          g_gui.color( mix_color( fill_off, fill_on, active_mix ) ), true );
+            g_render.line( point_t{ left + 1, box_top + 1 },
+                           point_t{ left + box_size - 2, box_top + 1 },
+                           g_gui.color( with_alpha( color_t{ 225, 255, 249 },
+                                                    static_cast< u8 >( 28 + active_mix / 3 ) ) ) );
+            g_render.box( rect_t{ left, box_top, left + box_size - 1, box_top + box_size - 1 },
+                          g_gui.color( mix_color( border_off, fill_on, active_mix ) ) );
+        }
 
         color_t label_color{ mix_color( CHECKBOX_TEXT_IDLE, CHECKBOX_TEXT_HOVER, hover_mix ) };
         label_color = mix_color( label_color, CHECKBOX_TEXT_ACTIVE, active_mix );
@@ -1455,6 +1470,12 @@ namespace gui
 
     rect_t combo_box::well_bounds( ) const
     {
+        if ( g_theme.m_ateris_style )
+        {
+            const i32 top{ this->m_bounds.top + g_gui.scaled( 1 ) };
+            const i32 width{ ( this->m_bounds.right - this->m_bounds.left ) * 3 / 5 };
+            return rect_t{ this->m_bounds.left, top, this->m_bounds.left + width, top + g_gui.scaled( 15 ) };
+        }
         const i32 top{ this->m_bounds.top + g_gui.scaled( WIDGET_BLOCK_PADDING_TOP ) +
                        g_gui.scaled( WIDGET_LABEL_HEIGHT ) + g_gui.scaled( WIDGET_LABEL_GAP ) };
 
@@ -1482,6 +1503,7 @@ namespace gui
 
     i32 combo_box::measure( ) const
     {
+        if ( g_theme.m_ateris_style ) return g_gui.scaled( 20 );
         return g_gui.scaled( WIDGET_BLOCK_PADDING_TOP ) + g_gui.scaled( WIDGET_LABEL_HEIGHT ) +
                g_gui.scaled( WIDGET_LABEL_GAP ) + g_gui.scaled( WIDGET_WELL_HEIGHT ) +
                g_gui.scaled( WIDGET_BLOCK_PADDING_BOTTOM );
@@ -1680,9 +1702,9 @@ namespace gui
         const i32    label_top{ this->m_bounds.top + g_gui.scaled( WIDGET_BLOCK_PADDING_TOP ) };
 
         g_render.text( MENU_FONT( ),
-                       point_t{ this->m_bounds.left,
-                                g_gui.text_center_y( label_top,
-                                                     g_gui.scaled( WIDGET_LABEL_HEIGHT ) ) },
+                       point_t{ g_theme.m_ateris_style ? well.right + g_gui.scaled( 4 ) : this->m_bounds.left,
+                                g_theme.m_ateris_style ? g_gui.text_center_y( well.top, well_height )
+                                    : g_gui.text_center_y( label_top, g_gui.scaled( WIDGET_LABEL_HEIGHT ) ) },
                        g_gui.color( CONTROL_LABEL ), this->m_name );
 
         g_render.box( well,
@@ -1707,6 +1729,25 @@ namespace gui
         usize       selected_count{ };
 
         this->build_summary( summary, count_text, summary_text, selected_count );
+
+        char compact_summary[ 96 ]{ };
+        if ( g_theme.m_ateris_style )
+        {
+            const i32 divider{ well.right - g_gui.scaled( 15 ) };
+            g_render.line( point_t{ divider, well.top }, point_t{ divider, well.bottom - 1 }, g_gui.color( border ) );
+            const i32 available{ divider - well.left - g_gui.scaled( WIDGET_WELL_PADDING + 2 ) };
+            const string_view original{ summary_text };
+            if ( estimate_text_width( original ) > available )
+            {
+                usize length{ math::smaller( original.size( ), sizeof( compact_summary ) - 4 ) };
+                while ( length && estimate_text_width( string_view{ original.data( ), length } ) +
+                                      estimate_text_width( "..." ) > available )
+                    --length;
+                for ( usize index{ }; index < length; ++index ) compact_summary[ index ] = original[ index ];
+                for ( usize index{ }; index < 3; ++index ) compact_summary[ length + index ] = '.';
+                summary_text = compact_summary;
+            }
+        }
 
         g_render.text( MENU_FONT( ),
                        point_t{ well.left + g_gui.scaled( WIDGET_WELL_PADDING ),

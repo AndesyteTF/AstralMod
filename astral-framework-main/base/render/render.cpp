@@ -3027,7 +3027,7 @@ namespace render
                                        icons::LARGE_DATA_SEED, icons::SIZE_LARGE ) &&
                this->build_rgba_icon_astral( this->m_icon_astrales[ icons::KIND_LOGO ],
                                             string_view{ icons::LOGO_RGBA_BASE64 },
-                                            icons::SIZE_LOGO ) &&
+                                            icons::SIZE_LOGO_TEXTURE ) &&
                this->build_icon_astral( this->m_icon_astrales[ icons::KIND_VACC ],
                                        icons::VACC_DATA, icons::VACC_DATA_SIZE,
                                        icons::VACC_DATA_SEED, icons::SIZE_VACC );

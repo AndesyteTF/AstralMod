@@ -65,7 +65,8 @@ namespace gui
     i32         icon_ink_width( const char *glyph, i32 size = MENU_ICON_SIZE );
     void        draw_icon_at( const char *glyph, point_t origin, color_t value,
                               i32 size = MENU_ICON_SIZE );
-    void        draw_logo( point_t origin, color_t value );
+    void        draw_logo( point_t origin, color_t value, i32 size = 0 );
+    void        draw_ateris_chrome( rect_t bounds, u8 opacity );
     void        draw_drop_shadow( rect_t bounds, i32 spread, i32 drop, color_t tint );
     void        draw_falloff_band( rect_t bounds, bool from_top, color_t tint );
     void        draw_nextgen_header_effect( rect_t bounds, float phase, u8 opacity,

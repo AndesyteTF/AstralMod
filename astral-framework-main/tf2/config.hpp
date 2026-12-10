@@ -636,6 +636,15 @@ public:
         bool    m_menu_blur{ false };
         bool    m_menu_astral_effect{ false };
         usize   m_menu_style{ gui::MENU_STYLE_NEXTGEN };
+        struct ateris_palette_t
+        {
+            color_t m_outline{ 15, 15, 15 };
+            color_t m_background{ 9, 5, 19 };
+            color_t m_border{ 69, 49, 130 };
+            color_t m_fade_start{ 45, 226, 230 };
+            color_t m_fade_end{ 196, 108, 241 };
+            color_t m_shine{ 38, 20, 71 };
+        } m_ateris_palette;
         i32     m_ui_scale{ 100 };
         char    m_ui_font[ 64 ]{ "Tahoma" };
         bool    m_snap_indicators{ false };

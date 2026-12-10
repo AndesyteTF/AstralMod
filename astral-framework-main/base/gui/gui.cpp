@@ -271,13 +271,21 @@ namespace gui
 
         return rect_t{ this->m_bounds.left,
                        this->m_bounds.top + this->scaled( MENU_HEADER_HEIGHT ),
-                       this->m_bounds.left + this->scaled( MENU_RAIL_WIDTH ),
+                       this->m_bounds.left + this->scaled( g_theme.m_ateris_style ? ATERIS_RAIL_WIDTH : MENU_RAIL_WIDTH ),
                        this->m_bounds.bottom - this->scaled( MENU_FOOTER_HEIGHT ) };
     }
 
     rect_t window::rail_foot_bounds( ) const
     {
         const rect_t rail{ this->rail_bounds( ) };
+        if ( g_theme.m_ateris_style )
+        {
+            const i32 height{ this->scaled( ATERIS_TAB_HEIGHT ) };
+            const usize subrows{ this->m_selected_tab == this->m_foot_tab && this->m_foot_tab < this->m_tabs.size( )
+                ? this->m_tabs[ this->m_foot_tab ]->subtab_count( ) : 0 };
+            const i32 bottom{ rail.bottom - static_cast< i32 >( subrows ) * this->scaled( MENU_SUBNAV_ITEM_HEIGHT ) };
+            return rect_t{ rail.left, bottom - height, rail.right - 1, bottom };
+        }
         if ( g_theme.m_nextgen_style )
         {
             const i32 index{ static_cast< i32 >( this->m_foot_tab ) };
@@ -301,6 +309,17 @@ namespace gui
         }
 
         const rect_t rail{ this->rail_bounds( ) };
+
+        if ( g_theme.m_ateris_style )
+        {
+            const i32 row{ this->scaled( ATERIS_TAB_HEIGHT ) };
+            const i32 first_subtab{ this->m_selected_tab == this->m_foot_tab
+                ? this->rail_foot_bounds( ).bottom
+                : rail.top + this->scaled( MENU_RAIL_TOP_PADDING ) +
+                    ( static_cast< i32 >( this->m_selected_tab ) + 1 ) * row };
+            return rect_t{ rail.left + this->scaled( 8 ),
+                           first_subtab - this->scaled( MENU_SUBNAV_TOP_PADDING ), rail.right - 1, rail.bottom };
+        }
 
         return rect_t{ rail.right, rail.top,
                        rail.right + this->scaled( MENU_SUBNAV_WIDTH ), rail.bottom };
@@ -520,7 +539,8 @@ namespace gui
 
         const rect_t rail{ this->rail_bounds( ) };
         const usize  count{ this->m_tabs.size( ) };
-        const i32    item_height{ this->scaled( g_theme.m_nextgen_style ? NEXTGEN_HEADER_HEIGHT : MENU_RAIL_ITEM_HEIGHT ) };
+        const i32    item_height{ this->scaled( g_theme.m_ateris_style ? ATERIS_TAB_HEIGHT :
+                                             g_theme.m_nextgen_style ? NEXTGEN_HEADER_HEIGHT : MENU_RAIL_ITEM_HEIGHT ) };
         const i32    items_top{ rail.top + this->scaled( g_theme.m_nextgen_style ? 0 : MENU_RAIL_TOP_PADDING ) };
         const bool   enabled{ this->can_interact( ) };
 
@@ -552,7 +572,11 @@ namespace gui
 
         for ( usize index{ }; index < count && index < STRIP_CAPACITY; ++index )
         {
-            const i32    item_top{ items_top + static_cast< i32 >( index ) * item_height };
+            const tab *selected{ this->m_selected_tab < count ? this->m_tabs[ this->m_selected_tab ] : nullptr };
+            const usize subrows{ g_theme.m_ateris_style && selected && index > this->m_selected_tab
+                ? selected->subtab_count( ) : 0 };
+            const i32 item_top{ items_top + static_cast< i32 >( index ) * item_height +
+                                 static_cast< i32 >( subrows ) * this->scaled( MENU_SUBNAV_ITEM_HEIGHT ) };
             const rect_t item{ g_theme.m_nextgen_style
                                    ? rect_t{ rail.left + this->scaled( static_cast< i32 >( index ) * 36 ), rail.top,
                                              rail.left + this->scaled( static_cast< i32 >( index ) * 36 + 30 ), rail.bottom }
@@ -577,6 +601,10 @@ namespace gui
 
                 this->m_selected_tab    = index;
                 this->m_selected_subnav = 0;
+                if ( g_theme.m_ateris_style )
+                {
+                    break;
+                }
             }
 
             state.m_active_mix[ index ] =
@@ -791,7 +819,8 @@ namespace gui
         }
 
         const i32 design_width{ g_theme.m_nextgen_style ? NEXTGEN_BASE_WIDTH : MENU_BASE_WIDTH };
-        const i32 design_height{ g_theme.m_nextgen_style ? NEXTGEN_BASE_HEIGHT : MENU_BASE_HEIGHT };
+        const i32 design_height{ g_theme.m_ateris_style ? ATERIS_BASE_HEIGHT :
+                                 g_theme.m_nextgen_style ? NEXTGEN_BASE_HEIGHT : MENU_BASE_HEIGHT };
         const i32 desired_width{ design_width * this->m_dpi_percent / 100 };
         const i32 width_from_height{ available_height * design_width / design_height };
         const i32 menu_width{ math::smaller(
@@ -823,8 +852,9 @@ namespace gui
                                  this->m_position.x + menu_width,
                                  this->m_position.y + menu_height };
 
+        if ( g_theme.m_ateris_style ) this->drive_subnav( );
         this->drive_rail( );
-        this->drive_subnav( );
+        if ( !g_theme.m_ateris_style ) this->drive_subnav( );
 
         bool query_changed{ };
 
@@ -885,9 +915,9 @@ namespace gui
                       this->m_bounds.top + this->scaled( NEXTGEN_HEADER_HEIGHT + NEXTGEN_GAP + NEXTGEN_CARD_HEIGHT + NEXTGEN_GAP ),
                       this->m_bounds.right - this->scaled( NEXTGEN_PAGE_PADDING ),
                       this->m_bounds.bottom - this->scaled( NEXTGEN_FOOTER_HEIGHT + NEXTGEN_GAP ) }
-            : rect_t{ this->m_bounds.left + this->scaled( MENU_RAIL_WIDTH + MENU_SUBNAV_WIDTH + MENU_CONTENT_PADDING ),
-                      this->m_bounds.top + this->scaled( MENU_HEADER_HEIGHT + MENU_CONTENT_PADDING ),
-                      this->m_bounds.right - this->scaled( MENU_CONTENT_PADDING_RIGHT ),
+            : rect_t{ this->rail_bounds( ).right + this->scaled( g_theme.m_ateris_style ? 3 : MENU_SUBNAV_WIDTH + MENU_CONTENT_PADDING ),
+                      this->m_bounds.top + this->scaled( g_theme.m_ateris_style ? 23 : MENU_HEADER_HEIGHT + MENU_CONTENT_PADDING ),
+                      this->m_bounds.right - this->scaled( g_theme.m_ateris_style ? 2 : MENU_CONTENT_PADDING_RIGHT ),
                       this->m_bounds.bottom - this->scaled( MENU_FOOTER_HEIGHT + MENU_CONTENT_PADDING ) } };
 
         // nextgen: the subsection dropdown card sits above the content. Keep the content room
@@ -1152,7 +1182,8 @@ namespace gui
         if ( !g_theme.m_nextgen_style )
         {
             g_render.box( rail, this->color( MENU_RAIL_BACKGROUND ), true );
-            g_render.box( subnav, this->color( MENU_SUBNAV_BACKGROUND ), true );
+            if ( !g_theme.m_ateris_style )
+                g_render.box( subnav, this->color( MENU_SUBNAV_BACKGROUND ), true );
         } else
         {
             g_render.box( subnav, this->color( MENU_HEADER_BACKGROUND ), true );
@@ -1202,7 +1233,8 @@ namespace gui
             g_render.line( point_t{ rail.right - 1, rail.top },
                            point_t{ rail.right - 1, rail.bottom - 1 },
                            this->color( MENU_SUBNAV_SEPARATOR ) );
-            g_render.line( point_t{ subnav.right - 1, subnav.top },
+            if ( !g_theme.m_ateris_style )
+                g_render.line( point_t{ subnav.right - 1, subnav.top },
                            point_t{ subnav.right - 1, subnav.bottom - 1 },
                            this->color( MENU_SUBNAV_SEPARATOR ) );
         }
@@ -1215,6 +1247,9 @@ namespace gui
         else
             g_render.box( rect_t{ bounds.left, bounds.top, bounds.right - 1, bounds.bottom - 1 },
                           this->color( MENU_OUTER_BORDER ) );
+        if ( g_theme.m_ateris_style )
+            g_render.box( rect_t{ bounds.left + 1, bounds.top + 1, bounds.right - 2, bounds.bottom - 2 },
+                          this->color( g_theme.m_ateris_outline ) );
     }
 
     void window::draw_header( ) const
@@ -1224,6 +1259,26 @@ namespace gui
         const i32    gap{ this->scaled( MENU_HEADER_GAP ) };
 
         i32 cursor{ bounds.left + this->scaled( MENU_HEADER_PADDING ) };
+
+        if ( g_theme.m_ateris_style )
+        {
+            g_render.gradient( rect_t{ bounds.left + 1, bounds.top + 1, bounds.right - 1, bounds.top + 2 },
+                               this->color( g_theme.m_ateris_fade_start ),
+                               this->color( g_theme.m_ateris_fade_end ), false );
+            draw_logo( point_t{ cursor, bounds.top + ( height - this->scaled( MENU_LOGO_SIZE ) ) / 2 },
+                       this->color( MENU_LOGO_GLYPH ) );
+            const i32 center{ ( bounds.left + bounds.right ) / 2 };
+            const i32 half_title{ estimate_text_width( this->m_title ) / 2 };
+            const i32 rule{ bounds.top + this->scaled( 17 ) };
+            g_render.gradient( rect_t{ center - half_title, rule, center + half_title, rule + 1 },
+                               this->color( g_theme.m_accent ), this->color( with_alpha( g_theme.m_accent, 0 ) ), false );
+            g_render.text( MENU_FONT( ), point_t{ center,
+                this->text_center_y( bounds.top, height ) }, this->color( g_theme.m_accent ),
+                this->m_title, false, render::text_align::center );
+            this->draw_search( );
+            if ( this->m_header_action ) this->m_header_action->draw( );
+            return;
+        }
 
         if ( g_theme.m_nextgen_style )
         {
@@ -1276,14 +1331,19 @@ namespace gui
         const rect_t         rail{ this->rail_bounds( ) };
 
         const usize count{ this->m_tabs.size( ) };
-        const i32   item_height{ this->scaled( g_theme.m_nextgen_style ? NEXTGEN_HEADER_HEIGHT : MENU_RAIL_ITEM_HEIGHT ) };
+        const i32   item_height{ this->scaled( g_theme.m_ateris_style ? ATERIS_TAB_HEIGHT :
+                                             g_theme.m_nextgen_style ? NEXTGEN_HEADER_HEIGHT : MENU_RAIL_ITEM_HEIGHT ) };
         const i32   items_top{ rail.top + this->scaled( g_theme.m_nextgen_style ? 0 : MENU_RAIL_TOP_PADDING ) };
         const i32   bar{ this->scaled( MENU_SELECTION_BAR ) };
 
         for ( usize index{ }; index < count && index < STRIP_CAPACITY; ++index )
         {
             const tab   *entry{ this->m_tabs[ index ] };
-            const i32    item_top{ items_top + static_cast< i32 >( index ) * item_height };
+            const tab *selected{ this->m_selected_tab < count ? this->m_tabs[ this->m_selected_tab ] : nullptr };
+            const usize subrows{ g_theme.m_ateris_style && selected && index > this->m_selected_tab
+                ? selected->subtab_count( ) : 0 };
+            const i32 item_top{ items_top + static_cast< i32 >( index ) * item_height +
+                                 static_cast< i32 >( subrows ) * this->scaled( MENU_SUBNAV_ITEM_HEIGHT ) };
             const rect_t item{ g_theme.m_nextgen_style
                                    ? rect_t{ rail.left + this->scaled( static_cast< i32 >( index ) * 36 ), rail.top,
                                              rail.left + this->scaled( static_cast< i32 >( index ) * 36 + 30 ), rail.bottom }
@@ -1307,13 +1367,25 @@ namespace gui
             color_t item_color{ mix_color( RAIL_IDLE_COLOR, RAIL_HOVER_COLOR, hover_mix ) };
             item_color = mix_color( item_color, g_theme.m_nextgen_style ? color_t{ 255, 255, 255 } : g_theme.m_accent, active_mix );
 
+            if ( g_theme.m_ateris_style )
+            {
+                g_render.gradient( rect_t{ item.left + 2, item.top + 1, item.right - 1, item.bottom - 1 },
+                                   this->color( MENU_HEADER_BACKGROUND ), this->color( MENU_BACKGROUND ), true );
+                g_render.box( rect_t{ item.left + 1, item.top, item.right - 1, item.bottom - 1 },
+                              this->color( index == this->m_selected_tab ? g_theme.m_accent : MENU_OUTER_BORDER ) );
+                g_render.text( MENU_FONT( ), point_t{ ( item.left + item.right ) / 2,
+                    this->text_center_y( item.top, item_height ) },
+                    this->color( index == this->m_selected_tab ? g_theme.m_accent : MENU_TEXT_MUTED ),
+                    entry->label( ), false, render::text_align::center );
+                continue;
+            }
             draw_icon_glyph( entry->icon( ),
                              point_t{ ( item.left + ( g_theme.m_nextgen_style ? 0 : bar ) + item.right ) / 2,
                                       ( item.top + item.bottom ) / 2 },
                              this->color( item_color ) );
         }
 
-        if ( !count || g_theme.m_nextgen_style )
+        if ( !count || g_theme.m_nextgen_style || g_theme.m_ateris_style )
         {
             return;
         }
@@ -1521,6 +1593,16 @@ namespace gui
         const rect_t bounds{ this->panel_bounds( page ) };
         const i32    header{ this->scaled( PANEL_HEADER_HEIGHT ) };
         const i32    header_bottom{ bounds.top + header };
+
+        if ( g_theme.m_ateris_style )
+        {
+            draw_ateris_chrome( bounds, this->opacity( ) );
+            g_render.text( MENU_FONT( ), point_t{ ( bounds.left + bounds.right ) / 2,
+                this->text_center_y( bounds.top, header ) }, this->color( g_theme.m_accent ),
+                page->panel_title( ), false, render::text_align::center );
+            page->panel( )->draw( );
+            return;
+        }
 
         g_render.blur( bounds, this->opacity( ) );
 

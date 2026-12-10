@@ -63,6 +63,9 @@ inline constexpr i32 MENU_BASE_WIDTH{ 560 };
 inline constexpr i32 MENU_BASE_HEIGHT{ 400 };
 inline constexpr i32 NEXTGEN_BASE_WIDTH{ 600 };
 inline constexpr i32 NEXTGEN_BASE_HEIGHT{ 620 };
+inline constexpr i32 ATERIS_BASE_HEIGHT{ 635 };
+inline constexpr i32 ATERIS_RAIL_WIDTH{ 90 };
+inline constexpr i32 ATERIS_TAB_HEIGHT{ 25 };
 inline constexpr i32 NEXTGEN_HEADER_HEIGHT{ 44 };
 inline constexpr i32 NEXTGEN_FOOTER_HEIGHT{ 26 };
 inline constexpr i32 NEXTGEN_PAGE_PADDING{ 14 };
@@ -170,6 +173,7 @@ namespace gui
     {
         MENU_STYLE_CLASSIC = 0,
         MENU_STYLE_NEXTGEN,
+        MENU_STYLE_ATERIS,
         MENU_STYLE_COUNT,
     };
 
@@ -189,6 +193,10 @@ namespace gui
         bool    m_blur_background{ true };
         bool    m_astral_effect{ false };
         bool    m_nextgen_style{ false };
+        bool    m_ateris_style{ false };
+        color_t m_ateris_outline{ 15, 15, 15 };
+        color_t m_ateris_fade_start{ 45, 226, 230 };
+        color_t m_ateris_fade_end{ 196, 108, 241 };
         bool    m_snap_indicators{ false };
         bool    m_dock_panels{ true };
         usize   m_particles{ 2 };

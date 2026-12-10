@@ -55,4 +55,5 @@ HackVSHack.net - Many sources we pulled from for our project including the [Orig
 [Guided Hacking](https://github.com/guidedhacking/GuidedHacking-Injector) for both their Injector to learn from and their forums with guidance to make this real  
 [Ateris Technologies](https://github.com/eternal-blu/ateris-technologies) for being one of the first cheats I ever learned from and worked on  
 [RijiN (RileyKun's fork)](https://github.com/RileyKun/RijiN) for an excellent source of knowledge and helpful learning NoCRT  
+Ateris.Tech and its developers because it happened to have one of my favorite interfaces period, just feels perfect  
 And finally, Those who gave recommendations, feedback, and have helped with testing as without you this wouldn't be here  

@@ -205,6 +205,23 @@ void draw_spectator_list( )
                     SPECTATOR_WIDTH, static_cast< i32 >( s_spectator_height + 0.5f ), visible );
     g_cfg.m_misc.m_spectator_list_position = s_spectator_card.m_at;
 
+    if ( g_theme.m_ateris_style && !g_gui.open( ) )
+    {
+        const i32 right{ s_spectator_card.m_at.x + SPECTATOR_WIDTH - 5 };
+        for ( const spectator_row_t &row : s_spectator_rows )
+        {
+            if ( !row.m_used || !row.m_alpha ) continue;
+            const u8 alpha{ gui::mix_channel( 0, s_spectator_card.m_enter, gui::eased_out( row.m_alpha ) ) };
+            const i32 top{ s_spectator_card.m_at.y + static_cast< i32 >( row.m_row * SPECTATOR_ROW_STEP + 0.5f ) };
+            const color_t color{ row.m_mode == OBS_MODE_IN_EYE ? color_t{ 255, 50, 50 } : MENU_TEXT };
+            char name[ 64 ]{ };
+            gui::fit_text( name, row.m_name, SPECTATOR_WIDTH - 10 );
+            g_render.text( MENU_FONT_TINY( ), point_t{ right, top }, gui::with_alpha( color, alpha ),
+                           name, false, render::text_align::right );
+        }
+        return;
+    }
+
     const indicator_frame_t frame{ draw_indicator_frame( s_spectator_card,
                                                          ASTRAL_XORSTR_STATIC( "spectators" ),
                                                          CARD_TITLE_TEXT ) };

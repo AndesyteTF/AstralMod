@@ -47,6 +47,12 @@ struct watermark_boot_t
     u8          m_opacity{ };
 };
 
-void draw_watermark( i32 screen_width, i32 screen_height, const watermark_values_t &values );
+struct watermark_placement_t
+{
+    rect_t m_bounds{ };
+    i32    m_anchor{ ANCHOR_NONE };
+};
+
+watermark_placement_t draw_watermark( i32 screen_width, i32 screen_height, const watermark_values_t &values );
 void draw_watermark_boot( i32 screen_width, i32 screen_height, const watermark_boot_t &boot );
 void launch_watermark( );

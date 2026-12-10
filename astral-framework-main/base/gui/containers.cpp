@@ -8,8 +8,8 @@
 
 namespace gui
 {
-    static i32 card_title_height( ) { return g_gui.scaled( g_theme.m_nextgen_style ? 32 : CARD_TITLE_HEIGHT ); }
-    static i32 card_padding_x( ) { return g_gui.scaled( g_theme.m_nextgen_style ? 14 : CARD_PADDING_X ); }
+    static i32 card_title_height( ) { return g_gui.scaled( g_theme.m_ateris_style ? 11 : g_theme.m_nextgen_style ? 32 : CARD_TITLE_HEIGHT ); }
+    static i32 card_padding_x( ) { return g_gui.scaled( g_theme.m_ateris_style ? 5 : g_theme.m_nextgen_style ? 14 : CARD_PADDING_X ); }
     static i32 card_padding_top( ) { return g_gui.scaled( g_theme.m_nextgen_style ? 11 : CARD_PADDING_TOP ); }
     static i32 card_padding_bottom( ) { return g_gui.scaled( g_theme.m_nextgen_style ? 15 : CARD_PADDING_BOTTOM ); }
     ASTRAL_FORCE_INLINE void think_element( baseobject *element, u32 delta )
@@ -105,6 +105,12 @@ namespace gui
     void panel::draw_chrome( rect_t bounds, i32 header_height, u8 show ) const
     {
         const rect_t header{ bounds.left, bounds.top, bounds.right, bounds.top + header_height };
+
+        if ( g_theme.m_ateris_style )
+        {
+            draw_ateris_chrome( bounds, show );
+            return;
+        }
 
         g_render.blur( bounds, show );
         if ( g_theme.m_nextgen_style )
@@ -439,6 +445,20 @@ namespace gui
         const i32    title_bottom{ bounds.top + card_title_height( ) };
 
         g_render.box( bounds, g_gui.color( CARD_BACKGROUND ), true );
+        if ( g_theme.m_ateris_style )
+        {
+            const i32 center{ ( bounds.left + bounds.right ) / 2 };
+            const i32 half_label{ estimate_text_width( this->m_title ) / 2 + g_gui.scaled( 4 ) };
+            const i32 top{ bounds.top + card_title_height( ) / 2 };
+            g_render.box( rect_t{ bounds.left, top, bounds.right - 1, bounds.bottom - 1 },
+                          g_gui.color( CARD_BORDER ) );
+            g_render.box( rect_t{ center - half_label, top, center + half_label, top + 1 },
+                          g_gui.color( CARD_BACKGROUND ), true );
+            g_render.text( MENU_FONT( ), point_t{ center, g_gui.text_center_y( bounds.top, card_title_height( ) ) },
+                           g_gui.color( CARD_TITLE_TEXT ), this->m_title, false, render::text_align::center );
+        }
+        else
+        {
         g_render.box( rect_t{ bounds.left + 1, bounds.top + 1, bounds.right - 1, title_bottom },
                       g_gui.color( CARD_TITLE_BACKGROUND ), true );
         if ( !g_theme.m_nextgen_style )
@@ -459,6 +479,7 @@ namespace gui
                        g_gui.color( CARD_TITLE_TEXT ), this->m_title, false,
                        g_theme.m_nextgen_style ? render::text_align::center
                                                : render::text_align::left );
+        }
 
         const u8 card_fade{ g_gui.fade( ) };
 
@@ -611,7 +632,7 @@ namespace gui
     void sub_tab::layout( rect_t content )
     {
         this->m_content = content;
-        const i32 gap{ g_gui.scaled( g_theme.m_nextgen_style ? NEXTGEN_GAP : MENU_COLUMN_GAP ) };
+        const i32 gap{ g_gui.scaled( g_theme.m_ateris_style ? 2 : g_theme.m_nextgen_style ? NEXTGEN_GAP : MENU_COLUMN_GAP ) };
         const i32 view_height{ content.bottom - content.top };
         usize full_count{ };
         for ( const group_box *group : this->m_groups )
@@ -662,7 +683,8 @@ namespace gui
             }
 
             const usize column{ static_cast< usize >( group->column( ) ) };
-            const i32 column_width{ g_gui.scaled( g_theme.m_nextgen_style ? NEXTGEN_COLUMN_WIDTH : MENU_COLUMN_WIDTH ) };
+            const i32 column_width{ g_theme.m_ateris_style ? ( content.right - content.left - gap ) / 2 :
+                                    g_gui.scaled( g_theme.m_nextgen_style ? NEXTGEN_COLUMN_WIDTH : MENU_COLUMN_WIDTH ) };
             const i32 left{ content.left + static_cast< i32 >( column ) * ( column_width + gap ) };
             const i32 right{ column ? content.right : left + column_width };
             const i32   size{ math::smaller( group->measure( ), view_height ) };

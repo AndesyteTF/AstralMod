@@ -269,15 +269,22 @@ static usize s_applied_menu_style{ static_cast< usize >( -1 ) };
 static void apply_accent( )
 {
     const bool        nextgen{ g_cfg.m_misc.m_menu_style == gui::MENU_STYLE_NEXTGEN };
-    const color_t     background{ nextgen ? color_t{ 42, 46, 59, 255 } : g_cfg.m_misc.m_ui_background };
-    const color_t     surface{ nextgen ? color_t{ 37, 41, 53, 255 } : g_cfg.m_misc.m_ui_surface };
-    const color_t     raised{ nextgen ? color_t{ 47, 51, 65, 255 } : g_cfg.m_misc.m_ui_raised };
-    const color_t     border{ nextgen ? color_t{ 58, 62, 76, 255 } : g_cfg.m_misc.m_ui_border };
-    const color_t     text{ nextgen ? color_t{ 255, 255, 255, 255 } : g_cfg.m_misc.m_ui_text };
-    const color_t     muted{ nextgen ? color_t{ 201, 204, 212, 255 } : g_cfg.m_misc.m_ui_muted };
-    const color_t     dim{ nextgen ? color_t{ 142, 147, 161, 255 } : g_cfg.m_misc.m_ui_dim };
-    const color_t     hover{ nextgen ? color_t{ 53, 57, 70, 255 } : g_cfg.m_misc.m_ui_hover };
-    const color_t     selection{ nextgen ? color_t{ 58, 62, 75, 255 } : g_cfg.m_misc.m_ui_selection };
+    const bool        ateris{ g_cfg.m_misc.m_menu_style == gui::MENU_STYLE_ATERIS };
+    const auto       &ateris_colors{ g_cfg.m_misc.m_ateris_palette };
+    const auto        palette = [nextgen, ateris]( color_t classic, color_t modern, color_t purple )
+    {
+        return ateris ? purple : nextgen ? modern : classic;
+    };
+    const color_t background{ palette( g_cfg.m_misc.m_ui_background, { 42, 46, 59 }, ateris_colors.m_background ) };
+    const color_t surface{ palette( g_cfg.m_misc.m_ui_surface, { 37, 41, 53 }, ateris_colors.m_background ) };
+    const color_t raised{ palette( g_cfg.m_misc.m_ui_raised, { 47, 51, 65 }, ateris_colors.m_shine ) };
+    const color_t border{ palette( g_cfg.m_misc.m_ui_border, { 58, 62, 76 }, ateris_colors.m_border ) };
+    const color_t text{ palette( g_cfg.m_misc.m_ui_text, { 255, 255, 255 }, { 255, 255, 255 } ) };
+    const color_t muted{ palette( g_cfg.m_misc.m_ui_muted, { 201, 204, 212 }, { 209, 197, 229 } ) };
+    const color_t dim{ palette( g_cfg.m_misc.m_ui_dim, { 142, 147, 161 }, { 157, 140, 187 } ) };
+    const color_t hover{ palette( g_cfg.m_misc.m_ui_hover, { 53, 57, 70 }, ateris_colors.m_shine ) };
+    const color_t selection{ palette( g_cfg.m_misc.m_ui_selection, { 58, 62, 75 }, ateris_colors.m_shine ) };
+    const color_t accent{ ateris ? ateris_colors.m_fade_end : g_cfg.m_misc.m_accent };
     const color_t     warning{ g_cfg.m_misc.m_ui_warning };
     const color_t     error{ g_cfg.m_misc.m_ui_error };
     constexpr color_t white{ 255, 255, 255 };
@@ -302,7 +309,7 @@ static void apply_accent( )
     MENU_TEXT_MUTED        = muted;
     MENU_TEXT_DIM          = dim;
     MENU_TEXT_FAINT        = gui::mix_color( dim, background, 25 );
-    MENU_LOGO_GLYPH        = g_cfg.m_misc.m_accent;
+    MENU_LOGO_GLYPH        = accent;
     MENU_WORDMARK          = gui::mix_color( text, white, 15 );
 
     RAIL_IDLE_COLOR          = dim;
@@ -319,12 +326,12 @@ static void apply_accent( )
     CARD_BACKGROUND          = surface;
     CARD_TITLE_BACKGROUND    = raised;
     CARD_BORDER              = border;
-    CARD_RULE                = gui::mix_color( border, g_cfg.m_misc.m_accent, 22 );
+    CARD_RULE                = gui::mix_color( border, accent, 22 );
     CARD_TITLE_TEXT          = text;
     CONTROL_BACKGROUND       = gui::mix_color( surface, background, 48 );
     CONTROL_BACKGROUND_HOVER = gui::mix_color( surface, hover, 45 );
     CONTROL_BORDER           = border;
-    CONTROL_BORDER_HOVER     = gui::mix_color( border, g_cfg.m_misc.m_accent, 42 );
+    CONTROL_BORDER_HOVER     = gui::mix_color( border, accent, 42 );
     CONTROL_LABEL            = muted;
     CONTROL_VALUE            = text;
     STATUS_WARNING           = warning;
@@ -373,7 +380,7 @@ static void apply_accent( )
     PICKER_CURSOR_COLOR     = text;
     PICKER_CURSOR_SHADOW    = alpha( black, 220 );
     SCROLLBAR_TRACK         = CONTROL_BACKGROUND;
-    SCROLLBAR_THUMB         = gui::mix_color( border, g_cfg.m_misc.m_accent, 35 );
+    SCROLLBAR_THUMB         = gui::mix_color( border, accent, 35 );
     SCROLL_SHADOW           = alpha( black, 205 );
     TOOLTIP_BACKGROUND      = alpha( background, 250 );
     TOOLTIP_BORDER          = border;
@@ -388,15 +395,19 @@ static void apply_accent( )
     EDITOR_CURRENT_LINE = raised;
     EDITOR_SELECTION    = selection;
     EDITOR_ERROR_LINE   = gui::mix_color( error, background, 40 );
-    EDITOR_CARET        = g_cfg.m_misc.m_accent;
+    EDITOR_CARET        = accent;
     EDITOR_TEXT         = text;
-    EDITOR_KEYWORD      = g_cfg.m_misc.m_accent;
+    EDITOR_KEYWORD      = accent;
     EDITOR_COMMENT      = dim;
     CONSOLE_INFO        = muted;
     CONSOLE_ERROR       = error;
 
-    g_theme.set_accent( g_cfg.m_misc.m_accent );
+    g_theme.set_accent( accent );
     g_theme.m_nextgen_style = nextgen;
+    g_theme.m_ateris_style  = ateris;
+    g_theme.m_ateris_outline = ateris_colors.m_outline;
+    g_theme.m_ateris_fade_start = ateris_colors.m_fade_start;
+    g_theme.m_ateris_fade_end = ateris_colors.m_fade_end;
     g_theme.m_accent_end    = nextgen ? g_cfg.m_misc.m_accent_end : g_theme.m_accent_alt;
     s_applied_menu_style    = g_cfg.m_misc.m_menu_style;
 }
@@ -8685,6 +8696,7 @@ static gui::list_box *s_player_card_image_list{ };
 static bool mascot_has_images( ) { return g_menu_mascot.count( ) != 0; }
 static bool mascot_no_images( ) { return g_menu_mascot.count( ) == 0; }
 static bool classic_menu_style( ) { return g_cfg.m_misc.m_menu_style == gui::MENU_STYLE_CLASSIC; }
+static bool ateris_menu_style( ) { return g_cfg.m_misc.m_menu_style == gui::MENU_STYLE_ATERIS; }
 static const char *mascot_empty_text( )
 {
     return ASTRAL_XORSTR_STATIC( "Put .png, .jpg, .gif, .webp or .bmp files in AstralMod/Mascots" );
@@ -8732,7 +8744,8 @@ static void build_settings( )
                                                ASTRAL_XORSTR_STATIC( "Network" ),
                                                ASTRAL_XORSTR_STATIC( "Halloween" ) };
     static const char *const MENU_STYLES[]{ ASTRAL_XORSTR_STATIC( "Classic" ),
-                                            ASTRAL_XORSTR_STATIC( "Nextgen" ) };
+                                            ASTRAL_XORSTR_STATIC( "Nextgen" ),
+                                            ASTRAL_XORSTR_STATIC( "Ateris" ) };
 
     if ( g_cfg.m_misc.m_menu_style >= gui::MENU_STYLE_COUNT )
     {
@@ -8838,8 +8851,8 @@ static void build_settings( )
         ->set_tooltip( ASTRAL_XORSTR_STATIC( "Sets the right side of the Nextgen header and HUD accent gradient." ) )
         ->set_keywords( ASTRAL_XORSTR_STATIC( "theme colour color accent end gradient nextgen" ) );
 
-    menu_style->set_tooltip( ASTRAL_XORSTR_STATIC( "Nextgen uses Astral-inspired dark panels, a two-colour title treatment, and a softer control palette." ) )
-        ->set_keywords( ASTRAL_XORSTR_STATIC( "nextgen classic layout theme astral style" ) );
+    menu_style->set_tooltip( ASTRAL_XORSTR_STATIC( "Ateris uses labeled sidebar tabs, outlined groups, and lavender accents." ) )
+        ->set_keywords( ASTRAL_XORSTR_STATIC( "nextgen classic ateris layout theme astral style" ) );
 
     shadow->set_tooltip( ASTRAL_XORSTR_STATIC( "Colour and strength of the drop shadow the menu "
                                               "casts on the game." ) )
@@ -8950,6 +8963,25 @@ static void build_settings( )
     gui::group_box *palette{ general->add_group( ICON_SPARKLES,
                                                  ASTRAL_XORSTR_STATIC( "UI palette" ),
                                                  gui::column_t::left ) };
+    gui::group_box *ateris_palette{ general->add_group( ICON_SPARKLES,
+        ASTRAL_XORSTR_STATIC( "Ateris palette" ), gui::column_t::left ) };
+    ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Outline" ), &g_cfg.m_misc.m_ateris_palette.m_outline, false )
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+    ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Background" ), &g_cfg.m_misc.m_ateris_palette.m_background, false )
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+    ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Borders" ), &g_cfg.m_misc.m_ateris_palette.m_border, false )
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+    ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Accent 1" ), &g_cfg.m_misc.m_ateris_palette.m_fade_start, false )
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+    ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Accent 2" ), &g_cfg.m_misc.m_ateris_palette.m_fade_end, false )
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+    ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Shine" ), &g_cfg.m_misc.m_ateris_palette.m_shine, false )
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+    ateris_palette->add< gui::button >( ASTRAL_XORSTR_STATIC( "Reset palette" ), +[ ]( )
+    {
+        g_cfg.m_misc.m_ateris_palette = { };
+        apply_accent( );
+    } )->set_render_on( &ateris_menu_style );
     palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Background" ), &g_cfg.m_misc.m_ui_background )
         ->set_on_change( &apply_accent );
     palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Surface" ), &g_cfg.m_misc.m_ui_surface )
