@@ -206,6 +206,7 @@ public:
         i32 m_dormant_time{ 3 };
 
         bool m_distance_fade{ };
+        bool m_visible_only{ };
         i32  m_distance_fade_start{ 1500 };
         i32  m_distance_fade_end{ 5000 };
         i32  m_distance_fade_minimum{ 20 };

@@ -74,6 +74,7 @@ static void config_fields( config::esp_t &value, visitor &field )
     field( ASTRAL_XORSTR( "edited" ).get( ), value.m_edited );
     field( ASTRAL_XORSTR( "dormant_time" ).get( ), value.m_dormant_time );
     field( ASTRAL_XORSTR( "distance_fade" ).get( ), value.m_distance_fade );
+    field( ASTRAL_XORSTR( "visible_only" ).get( ), value.m_visible_only );
     field( ASTRAL_XORSTR( "distance_fade_start" ).get( ), value.m_distance_fade_start );
     field( ASTRAL_XORSTR( "distance_fade_end" ).get( ), value.m_distance_fade_end );
     field( ASTRAL_XORSTR( "distance_fade_minimum" ).get( ), value.m_distance_fade_minimum );

@@ -2094,6 +2094,9 @@ static void build_player_visuals( gui::tab *visuals )
                                    "drawn where it was last known." ) )
         ->set_keywords( ASTRAL_XORSTR_STATIC( "dormant memory pvs last known position fade" ) );
 
+    target->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Visible Only ESP" ), &g_cfg.m_esp.m_visible_only )
+        ->set_tooltip( ASTRAL_XORSTR_STATIC( "Only shows enemy-player ESP when their head or center is in line of sight." ) );
+
     gui::checkbox   *distance_fade{ target->add< gui::checkbox >(
         ASTRAL_XORSTR_STATIC( "Distance fade" ), &g_cfg.m_esp.m_distance_fade ) };
     gui::slider_int *distance_fade_start{ target->add< gui::slider_int >(

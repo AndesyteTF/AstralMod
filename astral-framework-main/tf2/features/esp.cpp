@@ -904,6 +904,29 @@ void esp::paint( )
         {
             case ETFClassID::CTFPlayer:
             {
+                if ( g_cfg.m_esp.m_visible_only && entry.m_target != config::esp_target_t::local )
+                {
+                    const i32 team{ entry.m_dormant ? g_player_data.team( entry.m_ent->entindex( ) ) :
+                                    entry.m_ent->m_iTeamNum( ) };
+                    if ( team != g_cl.m_local->m_iTeamNum( ) )
+                    {
+                        if ( entry.m_dormant || entry.m_dead ) break;
+
+                        const auto player_entity{ entry.m_ent->As< C_TFPlayer * >( ) };
+                        const vec3 eye{ g_cl.m_local->Weapon_ShootPosition( ) };
+                        CTraceFilterSimple filter{ g_cl.m_local, COLLISION_GROUP_NONE };
+                        const auto visible = [&]( const vec3 &point )
+                        {
+                            Ray_t ray{ };
+                            ray.Init( eye, point );
+                            trace_t trace{ };
+                            g_tf2.m_trace->TraceRay( ray, MASK_VISIBLE, &filter, &trace );
+                            return !trace.startsolid && ( trace.fraction == 1.0f || trace.m_pEnt == player_entity );
+                        };
+                        if ( !visible( player_entity->WorldSpaceCenter( ) ) &&
+                             !visible( player_entity->Weapon_ShootPosition( ) ) ) break;
+                    }
+                }
                 this->draw_player( entry, bounds, delta );
                 break;
             }
