@@ -635,8 +635,8 @@ public:
         color_t m_ui_error{ 244, 112, 106 };
         bool    m_menu_blur{ false };
         bool    m_menu_astral_effect{ false };
-        usize   m_menu_style{ gui::MENU_STYLE_NEXTGEN };
-        usize   m_indicator_style{ gui::INDICATOR_STYLE_MATCH_MENU };
+        usize   m_menu_style{ gui::MENU_STYLE_CLASSIC };
+        usize   m_indicator_style{ gui::INDICATOR_STYLE_CLASSIC };
         struct ateris_palette_t
         {
             color_t m_outline{ 15, 15, 15 };

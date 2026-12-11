@@ -1240,11 +1240,12 @@ static void build_ragebot( )
     auto aim{ g_gui.add_tab( ASTRAL_XORSTR_STATIC( "Ragebot" ), ICON_CROSSHAIR ) };
     auto general{ aim->add_subtab( ASTRAL_XORSTR_STATIC( "General" ) ) };
     auto visuals{ aim->add_subtab( ASTRAL_XORSTR_STATIC( "Visuals" ) ) };
+    auto trigger{ aim->add_subtab( ASTRAL_XORSTR_STATIC( "Triggerbot" ) ) };
 
     auto global{ general->add_group( ICON_CROSSHAIR, ASTRAL_XORSTR_STATIC( "Global" ), gui::column_t::left ) };
     auto melee{ general->add_group( ICON_CROSSHAIR, ASTRAL_XORSTR_STATIC( "Melee (Global)" ), gui::column_t::left ) };
     auto conditional_aim{ general->add_group( ICON_EYE, ASTRAL_XORSTR_STATIC( "Conditional aim types" ), gui::column_t::right ) };
-    auto hitscan_trigger{ general->add_group( ICON_CROSSHAIR, ASTRAL_XORSTR_STATIC( "Hitscan Trigger" ), gui::column_t::right ) };
+    auto hitscan_trigger{ trigger->add_group( ICON_CROSSHAIR, ASTRAL_XORSTR_STATIC( "Hitscan Trigger" ), gui::column_t::left ) };
     build_hitscan_trigger( hitscan_trigger );
 
     auto aim_rings{ conditional_aim->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Enable Rings" ),
@@ -8783,13 +8784,13 @@ static void build_settings( )
                                                ASTRAL_XORSTR_STATIC( "Snow" ),
                                                ASTRAL_XORSTR_STATIC( "Network" ),
                                                ASTRAL_XORSTR_STATIC( "Halloween" ) };
-    static const char *const MENU_STYLES[]{ ASTRAL_XORSTR_STATIC( "Classic" ),
+    static const char *const MENU_STYLES[]{ ASTRAL_XORSTR_STATIC( "Atlas" ),
                                             ASTRAL_XORSTR_STATIC( "Nextgen" ),
                                             ASTRAL_XORSTR_STATIC( "Ateris" ) };
 
     if ( g_cfg.m_misc.m_menu_style >= gui::MENU_STYLE_COUNT )
     {
-        g_cfg.m_misc.m_menu_style = gui::MENU_STYLE_NEXTGEN;
+        g_cfg.m_misc.m_menu_style = gui::MENU_STYLE_CLASSIC;
     }
     if ( g_cfg.m_misc.m_watermark_mode >= 2 ) g_cfg.m_misc.m_watermark_mode = 0;
     if ( g_cfg.m_misc.m_binds_list_name_mode >= 2 )
@@ -8810,7 +8811,7 @@ static void build_settings( )
     gui::combo_box    *menu_style{ appearance->add< gui::combo_box >( ASTRAL_XORSTR_STATIC( "Menu style" ), MENU_STYLES, gui::MENU_STYLE_COUNT, &g_cfg.m_misc.m_menu_style ) };
     appearance->add< gui::button >( ASTRAL_XORSTR_STATIC( "Open AstralMod folder" ), &open_astralmod_folder );
     static const char *const INDICATOR_STYLES[]{
-        ASTRAL_XORSTR_STATIC( "Match menu" ), ASTRAL_XORSTR_STATIC( "Classic" ),
+        ASTRAL_XORSTR_STATIC( "Match menu" ), ASTRAL_XORSTR_STATIC( "Atlas" ),
         ASTRAL_XORSTR_STATIC( "Nextgen" ), ASTRAL_XORSTR_STATIC( "Unique Ateris" ),
         ASTRAL_XORSTR_STATIC( "Ateris" )
     };
