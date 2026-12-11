@@ -265,6 +265,15 @@ static bool is_scopezoom_removal_enabled( )
 }
 
 static usize s_applied_menu_style{ static_cast< usize >( -1 ) };
+static usize s_applied_indicator_style{ static_cast< usize >( -1 ) };
+
+static bool ateris_indicators_selected( )
+{
+    const usize style{ g_cfg.m_misc.m_indicator_style };
+    return style == gui::INDICATOR_STYLE_ATERIS || style == gui::INDICATOR_STYLE_UNIQUE_ATERIS ||
+           ( ( style == gui::INDICATOR_STYLE_MATCH_MENU || style >= gui::INDICATOR_STYLE_COUNT ) &&
+             g_cfg.m_misc.m_menu_style == gui::MENU_STYLE_ATERIS );
+}
 
 static void apply_accent( )
 {
@@ -405,11 +414,19 @@ static void apply_accent( )
     g_theme.set_accent( accent );
     g_theme.m_nextgen_style = nextgen;
     g_theme.m_ateris_style  = ateris;
+    const usize indicator_style{ g_cfg.m_misc.m_indicator_style };
+    g_theme.m_ateris_indicators = ateris_indicators_selected( );
+    g_theme.m_original_ateris_indicators = indicator_style == gui::INDICATOR_STYLE_ATERIS;
+    g_theme.m_nextgen_indicators = indicator_style == gui::INDICATOR_STYLE_NEXTGEN ||
+        ( ( indicator_style == gui::INDICATOR_STYLE_MATCH_MENU || indicator_style >= gui::INDICATOR_STYLE_COUNT ) && nextgen );
+    g_theme.m_ateris_background = ateris_colors.m_background;
+    g_theme.m_ateris_border = ateris_colors.m_border;
     g_theme.m_ateris_outline = ateris_colors.m_outline;
     g_theme.m_ateris_fade_start = ateris_colors.m_fade_start;
     g_theme.m_ateris_fade_end = ateris_colors.m_fade_end;
     g_theme.m_accent_end    = nextgen ? g_cfg.m_misc.m_accent_end : g_theme.m_accent_alt;
     s_applied_menu_style    = g_cfg.m_misc.m_menu_style;
+    s_applied_indicator_style = indicator_style;
 }
 
 static void generate_palette_from_accent( )
@@ -8696,7 +8713,30 @@ static gui::list_box *s_player_card_image_list{ };
 static bool mascot_has_images( ) { return g_menu_mascot.count( ) != 0; }
 static bool mascot_no_images( ) { return g_menu_mascot.count( ) == 0; }
 static bool classic_menu_style( ) { return g_cfg.m_misc.m_menu_style == gui::MENU_STYLE_CLASSIC; }
-static bool ateris_menu_style( ) { return g_cfg.m_misc.m_menu_style == gui::MENU_STYLE_ATERIS; }
+static void open_astralmod_folder( )
+{
+    wchar_t path[ 1024 ]{ };
+    if ( configs::data_folder( path ) )
+    {
+        const HMODULE shell{ I( LoadLibraryExA )( ASTRAL_XORSTR( "shell32.dll" ).get( ), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32 ) };
+        if ( shell )
+        {
+            using shell_execute_t = HINSTANCE ( WINAPI * )( HWND, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, INT );
+            const auto execute{ reinterpret_cast< shell_execute_t >(
+                I( GetProcAddress )( shell, ASTRAL_XORSTR( "ShellExecuteW" ).get( ) ) ) };
+            const bool opened{ execute &&
+                reinterpret_cast< INT_PTR >( execute( nullptr, nullptr, path, nullptr, nullptr, SW_SHOWNORMAL ) ) > 32 };
+            I( FreeLibrary )( shell );
+            if ( opened ) return;
+        }
+    }
+    push_notification( notify_kind_t::warning, ASTRAL_XORSTR_STATIC( "AstralMod folder" ),
+                       ASTRAL_XORSTR_STATIC( "Could not open the folder in File Explorer." ) );
+}
+static bool ateris_palette_shown( )
+{
+    return g_cfg.m_misc.m_menu_style == gui::MENU_STYLE_ATERIS || ateris_indicators_selected( );
+}
 static const char *mascot_empty_text( )
 {
     return ASTRAL_XORSTR_STATIC( "Put .png, .jpg, .gif, .webp or .bmp files in AstralMod/Mascots" );
@@ -8768,6 +8808,15 @@ static void build_settings( )
     gui::color_picker *accent{ appearance->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Accent start" ), &g_cfg.m_misc.m_accent, false ) };
     gui::color_picker *accent_end{ appearance->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Accent end" ), &g_cfg.m_misc.m_accent_end, false ) };
     gui::combo_box    *menu_style{ appearance->add< gui::combo_box >( ASTRAL_XORSTR_STATIC( "Menu style" ), MENU_STYLES, gui::MENU_STYLE_COUNT, &g_cfg.m_misc.m_menu_style ) };
+    appearance->add< gui::button >( ASTRAL_XORSTR_STATIC( "Open AstralMod folder" ), &open_astralmod_folder );
+    static const char *const INDICATOR_STYLES[]{
+        ASTRAL_XORSTR_STATIC( "Match menu" ), ASTRAL_XORSTR_STATIC( "Classic" ),
+        ASTRAL_XORSTR_STATIC( "Nextgen" ), ASTRAL_XORSTR_STATIC( "Unique Ateris" ),
+        ASTRAL_XORSTR_STATIC( "Ateris" )
+    };
+    appearance->add< gui::combo_box >( ASTRAL_XORSTR_STATIC( "Indicator style" ), INDICATOR_STYLES,
+                                      gui::INDICATOR_STYLE_COUNT, &g_cfg.m_misc.m_indicator_style )
+        ->set_tooltip( ASTRAL_XORSTR_STATIC( "Sets the style of HUD indicators, notifications, and the strip watermark." ) );
     gui::color_picker *shadow{ appearance->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Shadow accent" ), &g_cfg.m_misc.m_shadow ) };
     gui::checkbox     *menu_blur{ appearance->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Background blur" ), &g_cfg.m_misc.m_menu_blur ) };
     gui::checkbox     *astral_effect{ appearance->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Astral effect" ), &g_cfg.m_misc.m_menu_astral_effect ) };
@@ -8794,6 +8843,12 @@ static void build_settings( )
     gui::checkbox   *spectator_list{ appearance->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Spectator list" ), &g_cfg.m_misc.m_spectator_list ) };
     gui::checkbox   *binds_list{ appearance->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Binds window" ), &g_cfg.m_misc.m_binds_list ) };
     gui::checkbox   *binds_show_always{ appearance->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Show always-on binds" ), &g_cfg.m_misc.m_binds_list_show_always ) };
+    appearance->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Bar Binds" ), &g_cfg.m_misc.m_binds_list_bars )
+        ->set_tooltip( ASTRAL_XORSTR_STATIC( "Shows an angled meter under each bind in the Ateris indicator style." ) )
+        ->set_render_on( +[ ]( )
+        {
+            return g_cfg.m_misc.m_binds_list && g_cfg.m_misc.m_indicator_style == gui::INDICATOR_STYLE_ATERIS;
+        } );
     gui::checkbox   *astral_sense{ appearance->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "AstralSense dashboard" ), &g_cfg.m_misc.m_astral_sense ) };
     gui::checkbox   *sense_player_card{ appearance->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Player card" ), &g_cfg.m_misc.m_astral_sense_player_card ) };
     gui::checkbox   *sense_player_card_custom{ appearance->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Custom player image" ), &g_cfg.m_misc.m_astral_sense_player_card_custom_image ) };
@@ -8966,22 +9021,22 @@ static void build_settings( )
     gui::group_box *ateris_palette{ general->add_group( ICON_SPARKLES,
         ASTRAL_XORSTR_STATIC( "Ateris palette" ), gui::column_t::left ) };
     ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Outline" ), &g_cfg.m_misc.m_ateris_palette.m_outline, false )
-        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_palette_shown );
     ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Background" ), &g_cfg.m_misc.m_ateris_palette.m_background, false )
-        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_palette_shown );
     ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Borders" ), &g_cfg.m_misc.m_ateris_palette.m_border, false )
-        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_palette_shown );
     ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Accent 1" ), &g_cfg.m_misc.m_ateris_palette.m_fade_start, false )
-        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_palette_shown );
     ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Accent 2" ), &g_cfg.m_misc.m_ateris_palette.m_fade_end, false )
-        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_palette_shown );
     ateris_palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Shine" ), &g_cfg.m_misc.m_ateris_palette.m_shine, false )
-        ->set_on_change( &apply_accent )->set_render_on( &ateris_menu_style );
+        ->set_on_change( &apply_accent )->set_render_on( &ateris_palette_shown );
     ateris_palette->add< gui::button >( ASTRAL_XORSTR_STATIC( "Reset palette" ), +[ ]( )
     {
         g_cfg.m_misc.m_ateris_palette = { };
         apply_accent( );
-    } )->set_render_on( &ateris_menu_style );
+    } )->set_render_on( &ateris_palette_shown );
     palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Background" ), &g_cfg.m_misc.m_ui_background )
         ->set_on_change( &apply_accent );
     palette->add< gui::color_picker >( ASTRAL_XORSTR_STATIC( "Surface" ), &g_cfg.m_misc.m_ui_surface )
@@ -9325,6 +9380,7 @@ void sync_menu_theme( )
 
     const bool wants_nextgen{ g_cfg.m_misc.m_menu_style == gui::MENU_STYLE_NEXTGEN };
     if ( s_applied_menu_style != g_cfg.m_misc.m_menu_style ||
+         s_applied_indicator_style != g_cfg.m_misc.m_indicator_style ||
          g_theme.m_nextgen_style != wants_nextgen )
     {
         apply_accent( );

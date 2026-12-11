@@ -126,6 +126,22 @@ namespace
         card.m_at = saved;
         step_indicator( card, 0.0f, g_cl.m_screen_width, g_cl.m_screen_height, width, height, true );
         saved = card.m_at;
+        if ( g_theme.m_original_ateris_indicators )
+        {
+            const u8 opacity{ gui::eased_out( card.m_enter ) };
+            const i32 rise{ CONTENT_ENTER_RISE - CONTENT_ENTER_RISE * opacity / 255 };
+            const rect_t bounds{ saved.x, saved.y + rise, saved.x + width, saved.y + rise + height };
+            const i32 center{ ( bounds.left + bounds.right ) / 2 };
+            const i32 title_bottom{ bounds.top + 2 + INDICATOR_TITLE_HEIGHT };
+            const i32 title_y{ bounds.top };
+            const i32 content_inset{ 7 };
+            g_render.text( MENU_FONT( ), point_t{ center, title_y },
+                           fade( g_theme.m_ateris_fade_end, opacity ), title, false, render::text_align::center );
+            return indicator_frame_t{ opacity,
+                rect_t{ bounds.left + content_inset, title_bottom + 1,
+                        bounds.right - content_inset, bounds.bottom - 1 - INDICATOR_RULE_DEPTH },
+                point_t{ bounds.right - content_inset, title_y } };
+        }
         return draw_indicator_frame( card, title );
     }
 
@@ -337,10 +353,16 @@ namespace
         g_render.text( MENU_FONT_TINY( ), point_t{ left, frame.m_content.top + 25 },
                        fade( MENU_TEXT_MUTED, frame.m_enter ), health );
         const rect_t bar{ left, frame.m_content.top + 43, right, frame.m_content.top + 49 };
-        g_render.box( bar, fade( CONTROL_BACKGROUND, frame.m_enter ), true );
         const float fill{ maximum > 0
             ? math::clamp( static_cast< float >( current ) / maximum, 0.0f, 1.0f )
             : 0.0f };
+        if ( g_theme.m_original_ateris_indicators )
+        {
+            draw_ateris_indicator_meter( rect_t{ bar.left + 6, bar.top, bar.right - 6, bar.bottom },
+                                         fill, frame.m_enter );
+            return;
+        }
+        g_render.box( bar, fade( CONTROL_BACKGROUND, frame.m_enter ), true );
         const i32 fill_width{ static_cast< i32 >( fill * ( bar.right - bar.left ) ) };
         if ( fill_width > 0 )
             g_render.gradient( rect_t{ bar.left, bar.top, bar.left + fill_width, bar.bottom },
@@ -356,6 +378,12 @@ namespace
         const i32 y{ frame.m_content.top + PAD };
         text_pair( frame.m_content.left, frame.m_content.right, y, label, value, color, frame.m_enter );
         const rect_t bar{ frame.m_content.left, y + ROW_HEIGHT + 2, frame.m_content.right, y + ROW_HEIGHT + 6 };
+        if ( g_theme.m_original_ateris_indicators )
+        {
+            draw_ateris_indicator_meter( rect_t{ bar.left + 6, bar.top, bar.right - 6, bar.top + 6 },
+                                         fill, frame.m_enter );
+            return;
+        }
         g_render.box( bar, fade( CONTROL_BACKGROUND, frame.m_enter ), true );
         const i32 width{ static_cast< i32 >( math::clamp( fill, 0.0f, 1.0f ) * ( bar.right - bar.left ) ) };
         if ( width > 0 ) g_render.box( rect_t{ bar.left, bar.top, bar.left + width, bar.bottom }, fade( color, frame.m_enter ), true );
@@ -783,6 +811,13 @@ namespace
         const float quality{ inverse ? 1.0f - fraction : fraction };
         const color_t color{ health_color( static_cast< i32 >( quality * 100.0f ), 100 ) };
         text_pair( frame.m_content.left, frame.m_content.right, y, label, text, color, frame.m_enter );
+        if ( g_theme.m_original_ateris_indicators )
+        {
+            draw_ateris_indicator_meter( rect_t{ frame.m_content.left + 6, y + ROW_HEIGHT - 5,
+                                                frame.m_content.right - 6, y + ROW_HEIGHT + 1 },
+                                         fraction, frame.m_enter );
+            return;
+        }
         const rect_t track{ frame.m_content.left, y + ROW_HEIGHT - 3, frame.m_content.right, y + ROW_HEIGHT };
         g_render.box( track, fade( CONTROL_BACKGROUND, frame.m_enter ), true );
         const i32 fill{ static_cast< i32 >( ( track.right - track.left ) * fraction ) };

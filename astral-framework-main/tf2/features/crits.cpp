@@ -1733,8 +1733,8 @@ static void draw_crit_spend_preview( rect_t well, float fill, float remaining, u
     const i32 right{ well.left + 1 + static_cast< i32 >( span * fill + 0.5f ) };
     if ( right <= left ) return;
 
-    const color_t start{ g_theme.m_ateris_style ? g_theme.m_ateris_fade_start : g_theme.m_accent };
-    const color_t end{ g_theme.m_ateris_style ? g_theme.m_ateris_fade_end : g_theme.m_accent_end };
+    const color_t start{ g_theme.m_ateris_indicators ? g_theme.m_ateris_fade_start : g_theme.m_accent };
+    const color_t end{ g_theme.m_ateris_indicators ? g_theme.m_ateris_fade_end : g_theme.m_accent_end };
     const u8 blend{ static_cast< u8 >( 255.0f * remaining / fill ) };
     const auto invert = [opacity]( color_t color )
     {
@@ -1780,6 +1780,69 @@ void crits::paint( ) const
     const u32 delta{ step_indicator( s_indicator, availability_fill, g_cl.m_screen_width, g_cl.m_screen_height,
                                      INDICATOR_WIDTH, CRIT_HEIGHT ) };
     g_cfg.m_misc.m_crit_indicator_position = s_indicator.m_at;
+
+    if ( g_theme.m_original_ateris_indicators )
+    {
+        const u8 opacity{ gui::eased_out( s_indicator.m_enter ) };
+        const i32 center{ s_indicator.m_at.x + s_indicator.m_width / 2 };
+        const i32 top{ s_indicator.m_at.y };
+        const char *label{ status_look( view.m_status ).m_label };
+        color_t ink{ 255, 128, 0 };
+        switch ( view.m_status )
+        {
+            case crit_status::ready:
+                label = ASTRAL_XORSTR_STATIC( "Crit Ready" );
+                ink = color_t{ 15, 210, 70 };
+                break;
+            case crit_status::low_bucket:
+            case crit_status::too_expensive:
+                label = ASTRAL_XORSTR_STATIC( "Crit Impossible" );
+                ink = color_t{ 255, 25, 25 };
+                break;
+            case crit_status::observed_limit:
+                label = ASTRAL_XORSTR_STATIC( "Crit Throttled" );
+                ink = color_t{ 255, 25, 25 };
+                break;
+            case crit_status::streaming_window:
+                label = ASTRAL_XORSTR_STATIC( "Streaming Crits" );
+                ink = color_t{ 0, 168, 244 };
+                break;
+            case crit_status::crit_boosted:
+                label = ASTRAL_XORSTR_STATIC( "Crit Boosted" );
+                ink = color_t{ 0, 168, 244 };
+                break;
+            default:
+                break;
+        }
+        g_render.text( MENU_FONT( ), point_t{ center, top }, gui::with_alpha( ink, opacity ),
+                       label, false, render::text_align::center );
+        char detail[ 48 ]{ };
+        if ( view.m_status == crit_status::observed_limit )
+            str::format_to( detail, sizeof( detail ), ASTRAL_XORSTR_STATIC( "Deal {} Damage" ), view.m_ban_damage );
+        else if ( view.m_status == crit_status::streaming_wait )
+            str::format_to( detail, sizeof( detail ), ASTRAL_XORSTR_STATIC( "Wait: {:.2f}s" ), view.m_window );
+        else if ( view.m_potential > 0 )
+            str::format_to( detail, sizeof( detail ), ASTRAL_XORSTR_STATIC( "{}/{} Potential Crits" ),
+                            view.m_available, view.m_potential );
+        if ( detail[ 0 ] )
+            g_render.text( MENU_FONT( ), point_t{ center, top + g_gui.scaled( 12 ) },
+                           gui::with_alpha( MENU_TEXT, opacity ), detail, false, render::text_align::center );
+        if ( view.m_potential > 0 || view.m_status == crit_status::streaming_window )
+        {
+            const i32 half_width{ g_gui.scaled( 24 ) };
+            const i32 bar_top{ top + g_gui.scaled( 24 ) };
+            const i32 bar_bottom{ bar_top + g_gui.scaled( 5 ) };
+            const i32 fill{ static_cast< i32 >( ( half_width * 2 - 2 ) * availability_fill + 0.5f ) };
+            g_render.box( rect_t{ center - half_width, bar_top, center + half_width, bar_bottom },
+                          gui::with_alpha( color_t{ 0, 0, 0, 200 }, opacity ), true );
+            if ( fill > 0 )
+                g_render.box( rect_t{ center - half_width + 1, bar_top + 1,
+                                      center - half_width + 1 + fill, bar_bottom - 1 },
+                              gui::with_alpha( view.m_status == crit_status::streaming_window ? ink :
+                                               g_theme.m_ateris_fade_end, opacity ), true );
+        }
+        return;
+    }
 
     for ( usize index{ }; index < static_cast< usize >( crit_status::count ); ++index )
     {

@@ -205,7 +205,7 @@ void draw_spectator_list( )
                     SPECTATOR_WIDTH, static_cast< i32 >( s_spectator_height + 0.5f ), visible );
     g_cfg.m_misc.m_spectator_list_position = s_spectator_card.m_at;
 
-    if ( g_theme.m_ateris_style && !g_gui.open( ) )
+    if ( g_theme.m_ateris_indicators && !g_gui.open( ) )
     {
         const i32 right{ s_spectator_card.m_at.x + SPECTATOR_WIDTH - 5 };
         for ( const spectator_row_t &row : s_spectator_rows )

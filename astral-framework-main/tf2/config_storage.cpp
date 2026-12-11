@@ -32,7 +32,7 @@ bool configs::valid_name( string_view name )
     return true;
 }
 
-static bool config_path( wchar_t ( &path )[ 1024 ], const char *name, const wchar_t *extension, bool visuals = false )
+bool configs::data_folder( wchar_t ( &path )[ 1024 ] )
 {
     u32 length{ I( GetModuleFileNameW )( nullptr, path, 900 ) };
     if ( !length || length >= 900 )
@@ -52,8 +52,15 @@ static bool config_path( wchar_t ( &path )[ 1024 ], const char *name, const wcha
     }
 
     I( CreateDirectoryW )( path, nullptr );
+    return true;
+}
 
-    path[ length - 1 ] = L'\\';
+static bool config_path( wchar_t ( &path )[ 1024 ], const char *name, const wchar_t *extension, bool visuals = false )
+{
+    if ( !configs::data_folder( path ) ) return false;
+
+    usize length{ str::length( path ) };
+    path[ length++ ] = L'\\';
     const wchar_t *folder{ visuals ? L"VisualConfigs" : L"Configs" };
     do
     {

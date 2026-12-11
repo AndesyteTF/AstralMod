@@ -908,9 +908,9 @@ namespace gui
     void draw_ateris_chrome( rect_t bounds, u8 opacity )
     {
         const rect_t inner{ bounds.left + 1, bounds.top + 1, bounds.right - 1, bounds.bottom - 1 };
-        g_render.box( bounds, with_alpha( MENU_BACKGROUND, opacity ), true );
+        g_render.box( bounds, with_alpha( g_theme.m_ateris_background, opacity ), true );
         g_render.box( rect_t{ bounds.left, bounds.top, bounds.right - 1, bounds.bottom - 1 },
-                      with_alpha( MENU_OUTER_BORDER, opacity ) );
+                      with_alpha( g_theme.m_ateris_border, opacity ) );
         g_render.box( inner, with_alpha( g_theme.m_ateris_outline, opacity ) );
         g_render.gradient( rect_t{ inner.left, inner.top, inner.right, inner.top + 1 },
                            with_alpha( g_theme.m_ateris_fade_start, opacity ),

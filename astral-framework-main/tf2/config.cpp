@@ -222,6 +222,8 @@ static void clamp_config_vars( value_type &value, value_type minimum, value_type
 bool valid_config( config &value )
 {
     clamp_config_vars( value.m_misc.m_ui_scale, 100, 200 );
+    if ( value.m_misc.m_indicator_style >= gui::INDICATOR_STYLE_COUNT )
+        value.m_misc.m_indicator_style = gui::INDICATOR_STYLE_MATCH_MENU;
     clamp_config_vars( value.m_misc.m_notification_lifetime, 1000, 15000 );
     clamp_config_vars( value.m_misc.m_notification_position, static_cast< usize >( 0 ),
                        static_cast< usize >( 3 ) );

@@ -165,7 +165,7 @@ inline void draw_toast( const toast_t &slot, i32 screen_width, i32 screen_height
     const i32 bottom{ top + height };
     const i32 text_left{ left + text_inset };
 
-    if ( g_theme.m_nextgen_style )
+    if ( g_theme.m_nextgen_indicators )
     {
         const rect_t bounds{ left, top, right, bottom };
         const i32 radius{ g_gui.scaled( 5 ) };
@@ -207,7 +207,12 @@ inline void draw_toast( const toast_t &slot, i32 screen_width, i32 screen_height
         return;
     }
 
-    if ( g_theme.m_ateris_style )
+    if ( g_theme.m_original_ateris_indicators )
+    {
+        g_render.box( rect_t{ left, top, right, bottom }, gui::with_alpha( g_theme.m_ateris_background, show ), true );
+        g_render.box( rect_t{ left, top, right - 1, bottom - 1 }, gui::with_alpha( g_theme.m_ateris_border, show ) );
+    }
+    else if ( g_theme.m_ateris_indicators )
         gui::draw_ateris_chrome( rect_t{ left, top, right, bottom }, show );
     else
     {
@@ -216,8 +221,9 @@ inline void draw_toast( const toast_t &slot, i32 screen_width, i32 screen_height
                        gui::with_alpha( gui::with_alpha( MENU_TEXT, 34 ), show ) );
         g_render.box( rect_t{ left, top, right - 1, bottom - 1 }, gui::with_alpha( MENU_OUTER_BORDER, show ) );
     }
-    g_render.box( rect_t{ left + 1, top + ( g_theme.m_ateris_style ? 2 : 1 ), left + 1 + bar, bottom - 1 },
-                  gui::with_alpha( lit, show ), true );
+    if ( !g_theme.m_original_ateris_indicators )
+        g_render.box( rect_t{ left + 1, top + ( g_theme.m_ateris_indicators ? 2 : 1 ), left + 1 + bar, bottom - 1 },
+                      gui::with_alpha( lit, show ), true );
 
     const i32 content_left{ left + 1 + bar + padding };
     const i32 icon_top{ top + ( height - g_gui.scaled( MENU_ICON_SIZE ) ) / 2 };

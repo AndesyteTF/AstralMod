@@ -1439,6 +1439,49 @@ ASTRAL_FORCE_INLINE u8 status_mix( tick_status_t status )
     return gui::eased_mix( s_status_mix[ static_cast< usize >( status ) ] );
 }
 
+static void draw_ateris_tick_indicator( const indicator_card_t &card, tick_status_t status,
+                                        i32 banked, i32 capacity )
+{
+    const u8 opacity{ gui::eased_out( card.m_enter ) };
+    if ( !opacity ) return;
+
+    const i32 center{ card.m_at.x + card.m_width / 2 };
+    const i32 height{ g_gui.scaled( 6 ) };
+    const i32 left{ center - g_gui.scaled( 60 ) };
+    const i32 right{ center + g_gui.scaled( 60 ) };
+    i32 top{ card.m_at.y };
+    char label[ 48 ]{ };
+    color_t ink{ 255, 128, 0 };
+    if ( status == tick_status_t::ready )
+    {
+        str::format_to( label, sizeof( label ), ASTRAL_XORSTR_STATIC( "DT Ready" ) );
+        ink = color_t{ 15, 210, 70 };
+    }
+    else if ( status == tick_status_t::charging )
+    {
+        str::format_to( label, sizeof( label ), ASTRAL_XORSTR_STATIC( "Charging: {}/{}" ), banked, capacity );
+    }
+    else if ( status == tick_status_t::waiting || status == tick_status_t::cooldown )
+    {
+        const tick_look_t look{ tick_look( status ) };
+        str::format_to( label, sizeof( label ), ASTRAL_XORSTR_STATIC( "{}" ), look.m_label );
+    }
+    else
+    {
+        g_render.text( MENU_FONT( ), point_t{ center, top },
+                       gui::with_alpha( color_t{ 255, 25, 25 }, opacity ),
+                       ASTRAL_XORSTR_STATIC( "DT Impossible" ), false, render::text_align::center );
+        top += g_gui.scaled( 12 );
+        str::format_to( label, sizeof( label ), ASTRAL_XORSTR_STATIC( "Cost: {} > Charged: {}" ), capacity, banked );
+        ink = color_t{ 255, 255, 255 };
+    }
+    g_render.text( MENU_FONT( ), point_t{ center, top }, gui::with_alpha( ink, opacity ),
+                   label, false, render::text_align::center );
+    top += g_gui.scaled( 16 );
+
+    draw_ateris_indicator_meter( rect_t{ left, top, right, top + height }, card.m_fill, opacity );
+}
+
 void tick_manager::paint( ) const
 {
     const bool wanted{ g_cfg.m_exploits.m_rapid_fire && g_cfg.m_exploits.m_indicator && g_tf2.m_engine->IsInGame( ) &&
@@ -1460,11 +1503,19 @@ void tick_manager::paint( ) const
     const i32 banked{ math::clamp( this->m_credits, 0, this->m_shown_max_shift ) };
 
     s_indicator.m_at = g_cfg.m_misc.m_tick_indicator_position;
+    const bool original_ateris{ g_theme.m_original_ateris_indicators };
     const u32 delta{ step_indicator( s_indicator, static_cast< float >( banked ) / static_cast< float >( this->m_shown_max_shift ),
-                                     g_cl.m_screen_width, g_cl.m_screen_height ) };
+                                     g_cl.m_screen_width, g_cl.m_screen_height,
+                                     original_ateris ? g_gui.scaled( 134 ) : INDICATOR_WIDTH,
+                                     original_ateris ? g_gui.scaled( 36 ) : INDICATOR_HEIGHT ) };
     g_cfg.m_misc.m_tick_indicator_position = s_indicator.m_at;
 
     const tick_status_t status{ this->status( ) };
+    if ( original_ateris )
+    {
+        draw_ateris_tick_indicator( s_indicator, status, banked, this->m_shown_max_shift );
+        return;
+    }
     for ( usize index{ }; index < static_cast< usize >( tick_status_t::count ); ++index )
     {
         gui::step_mix( s_status_mix[ index ], index == static_cast< usize >( status ), delta, WIDGET_TOGGLE_DURATION );

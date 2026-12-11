@@ -314,6 +314,7 @@ static void config_fields( config::misc_t &value, visitor &field )
     field( ASTRAL_XORSTR( "menu_blur" ).get( ), value.m_menu_blur );
     field( ASTRAL_XORSTR( "menu_astral_effect" ).get( ), value.m_menu_astral_effect );
     field( ASTRAL_XORSTR( "menu_style" ).get( ), value.m_menu_style );
+    field( ASTRAL_XORSTR( "indicator_style" ).get( ), value.m_indicator_style );
     field( ASTRAL_XORSTR( "ui_scale" ).get( ), value.m_ui_scale );
     field( ASTRAL_XORSTR( "ui_font" ).get( ), value.m_ui_font );
     field( ASTRAL_XORSTR( "snap_indicators" ).get( ), value.m_snap_indicators );
@@ -341,6 +342,7 @@ static void config_fields( config::misc_t &value, visitor &field )
     field( ASTRAL_XORSTR( "spectator_list_position" ).get( ), value.m_spectator_list_position );
     field( ASTRAL_XORSTR( "binds_list" ).get( ), value.m_binds_list );
     field( ASTRAL_XORSTR( "binds_list_show_always" ).get( ), value.m_binds_list_show_always );
+    field( ASTRAL_XORSTR( "binds_list_bars" ).get( ), value.m_binds_list_bars );
     field( ASTRAL_XORSTR( "binds_list_name_mode" ).get( ), value.m_binds_list_name_mode );
     field( ASTRAL_XORSTR( "binds_list_position" ).get( ), value.m_binds_list_position );
     field( ASTRAL_XORSTR( "astral_sense" ).get( ), value.m_astral_sense );

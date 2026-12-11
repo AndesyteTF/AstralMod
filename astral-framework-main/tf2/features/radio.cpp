@@ -972,11 +972,51 @@ void radio::paint( ) const
     }
 
     const bool detailed{ g_cfg.m_radio.m_indicator_style == config::RADIO_INDICATOR_DETAILED };
+    const bool original_ateris{ g_theme.m_original_ateris_indicators };
+    const i32 height{ original_ateris ? g_gui.scaled( detailed ? 48 : 36 ) :
+                      detailed ? RADIO_HUD_DETAILED_HEIGHT : INDICATOR_HEIGHT };
 
     s_radio_card.m_at = g_cfg.m_radio.m_indicator_position;
     const u32 delta{ step_indicator( s_radio_card, fill, g_cl.m_screen_width, g_cl.m_screen_height, RADIO_HUD_WIDTH,
-                                     detailed ? RADIO_HUD_DETAILED_HEIGHT : INDICATOR_HEIGHT, wanted ) };
+                                     height, wanted ) };
     g_cfg.m_radio.m_indicator_position = s_radio_card.m_at;
+
+    if ( original_ateris )
+    {
+        const u8 opacity{ gui::eased_out( s_radio_card.m_enter ) };
+        const i32 left{ s_radio_card.m_at.x };
+        const i32 center{ left + s_radio_card.m_width / 2 };
+        const i32 top{ s_radio_card.m_at.y };
+        const i32 meter_top{ top + g_gui.scaled( 14 ) };
+        const i32 meter_height{ g_gui.scaled( 6 ) };
+        const radio_look_t look{ radio_look( status ) };
+        char status_text[ 48 ]{ };
+        str::format_to( status_text, sizeof( status_text ), ASTRAL_XORSTR_STATIC( "Radio: {} {}%" ),
+                        look.m_label, static_cast< i32 >( fill * 100.0f + 0.5f ) );
+        g_render.text( MENU_FONT( ), point_t{ center, top }, gui::with_alpha( look.m_text, opacity ),
+                       status_text, false, render::text_align::center );
+        draw_ateris_indicator_meter( rect_t{ left + meter_height + 3, meter_top,
+                                            left + s_radio_card.m_width - meter_height - 3, meter_top + meter_height },
+                                     s_radio_card.m_fill, opacity );
+        char title[ RADIO_TITLE_CAPACITY ]{ };
+        {
+            atl::scoped_lock guard{ this->m_title_lock };
+            str::copy( title, sizeof( title ), static_cast< const char * >( this->m_title ) );
+        }
+        const bool system{ g_cfg.m_radio.m_source == config::RADIO_SOURCE_SYSTEM };
+        const char *source{ system ? ASTRAL_XORSTR_STATIC( "System media" ) : radio_station_name( g_cfg.m_radio.m_station ) };
+        char line[ 64 ]{ };
+        gui::fit_text( line, system && !detailed && title[ 0 ] ? title : source, s_radio_card.m_width - 12 );
+        g_render.text( MENU_FONT_TINY( ), point_t{ center, top + g_gui.scaled( 23 ) },
+                       gui::with_alpha( MENU_TEXT, opacity ), line, false, render::text_align::center );
+        if ( detailed && title[ 0 ] )
+        {
+            gui::fit_text( line, title, s_radio_card.m_width - 12 );
+            g_render.text( MENU_FONT_TINY( ), point_t{ center, top + g_gui.scaled( 35 ) },
+                           gui::with_alpha( MENU_TEXT_MUTED, opacity ), line, false, render::text_align::center );
+        }
+        return;
+    }
 
     for ( usize index{ }; index < static_cast< usize >( radio_status_t::count ); ++index )
     {
@@ -1010,7 +1050,7 @@ void radio::paint( ) const
                                                  0.5f ) };
         const i32    fill_edge{ math::smaller( inner.left + washed, inner.right - 1 ) };
 
-        if ( g_theme.m_nextgen_style )
+        if ( g_theme.m_nextgen_indicators )
             draw_indicator_fill( first, s_radio_card.m_fill, enter );
         else
         {

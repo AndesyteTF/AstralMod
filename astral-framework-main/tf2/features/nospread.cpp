@@ -1138,9 +1138,39 @@ void no_spread::paint( ) const
     }
 
     s_seed_card.m_at = g_cfg.m_misc.m_seed_indicator_position;
+    const bool original_ateris{ g_theme.m_original_ateris_indicators };
     const u32 delta{ step_indicator( s_seed_card, fill, g_cl.m_screen_width, g_cl.m_screen_height, SEED_WIDTH,
-                                     SEED_HEIGHT, wanted ) };
+                                     original_ateris ? g_gui.scaled( 38 ) : SEED_HEIGHT, wanted ) };
     g_cfg.m_misc.m_seed_indicator_position = s_seed_card.m_at;
+
+    if ( original_ateris )
+    {
+        const u8 opacity{ gui::eased_out( s_seed_card.m_enter ) };
+        const i32 center{ s_seed_card.m_at.x + s_seed_card.m_width / 2 };
+        const i32 top{ s_seed_card.m_at.y };
+        const i32 meter_top{ top + g_gui.scaled( 15 ) };
+        const i32 meter_height{ g_gui.scaled( 6 ) };
+        const i32 half_width{ math::smaller( g_gui.scaled( 60 ), s_seed_card.m_width / 2 - meter_height ) };
+        const color_t status_ink{ status == seed_status_t::synced ? color_t{ 15, 210, 70 } :
+                                                                    color_t{ 255, 128, 0 } };
+        char title[ 48 ]{ };
+        str::format_to( title, sizeof( title ), ASTRAL_XORSTR_STATIC( "Seed Pred: {}" ), seed_look( status ).m_label );
+        g_render.text( MENU_FONT( ), point_t{ center, top }, gui::with_alpha( status_ink, opacity ),
+                       title, false, render::text_align::center );
+        draw_ateris_indicator_meter( rect_t{ center - half_width, meter_top,
+                                            center + half_width, meter_top + meter_height },
+                                     s_seed_card.m_fill, opacity );
+        char detail[ 64 ]{ };
+        if ( status == seed_status_t::acquiring )
+            str::format_to( detail, sizeof( detail ), ASTRAL_XORSTR_STATIC( "{} / {} samples" ),
+                            this->m_window_count, WINDOW_MINIMUM );
+        else
+            str::format_to( detail, sizeof( detail ), ASTRAL_XORSTR_STATIC( "Sigma {:.1f} ms   Step {:.3f} ms" ),
+                            static_cast< float >( this->m_sigma ), this->m_step );
+        g_render.text( MENU_FONT_TINY( ), point_t{ center, top + g_gui.scaled( 24 ) },
+                       gui::with_alpha( MENU_TEXT, opacity ), detail, false, render::text_align::center );
+        return;
+    }
 
     for ( usize index{ }; index < static_cast< usize >( seed_status_t::count ); ++index )
     {
@@ -1171,7 +1201,7 @@ void no_spread::paint( ) const
                                              0.5f ) };
     const i32    fill_edge{ math::smaller( inner.left + washed, inner.right - 1 ) };
 
-    if ( g_theme.m_nextgen_style )
+    if ( g_theme.m_nextgen_indicators )
         draw_indicator_fill( first, s_seed_card.m_fill, enter );
     else
     {

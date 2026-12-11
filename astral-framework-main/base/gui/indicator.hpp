@@ -49,4 +49,5 @@ u8                 indicator_glyph_alpha( u8 ready );
 void               draw_indicator_well( rect_t well, u8 enter );
 void               draw_indicator_stripe( rect_t well, u8 enter, color_t stripe );
 void               draw_indicator_fill( rect_t well, float fill, u8 enter );
+void               draw_ateris_indicator_meter( rect_t track, float progress, u8 opacity );
 i32                indicator_text_y( rect_t well );

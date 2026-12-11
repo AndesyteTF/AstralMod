@@ -105,7 +105,7 @@ static void write_clock( char ( &out )[ 8 ], u16 hour, u16 minute )
 static rect_t anchor_rect( i32 anchor, i32 width, i32 height, i32 margin, i32 screen_width,
                            i32 screen_height )
 {
-    if ( g_theme.m_ateris_style &&
+    if ( g_theme.m_ateris_indicators &&
          ( anchor == ANCHOR_TOP_LEFT || anchor == ANCHOR_TOP_RIGHT ||
            anchor == ANCHOR_BOTTOM_LEFT || anchor == ANCHOR_BOTTOM_RIGHT ) )
         margin = 0;
@@ -370,11 +370,11 @@ static i32 strip_width( const cell_t ( &cells )[ WATERMARK_MAX_CELLS ], i32 coun
         values_width += cells[ index ].m_width;
     }
 
-    if ( g_theme.m_nextgen_style )
+    if ( g_theme.m_nextgen_indicators )
     {
         return values_width;
     }
-    if ( g_theme.m_ateris_style )
+    if ( g_theme.m_ateris_indicators )
     {
         return g_gui.scaled( 41 ) + values_width;
     }
@@ -394,7 +394,7 @@ static rect_t centered_rect( i32 width, i32 height, i32 screen_width, i32 screen
 static i32 draw_strip( rect_t strip, color_t frame, const cell_t ( &cells )[ WATERMARK_MAX_CELLS ],
                        i32 count, u8 opacity, u8 ink )
 {
-    if ( g_theme.m_ateris_style )
+    if ( g_theme.m_ateris_indicators )
     {
         const i32 mark_right{ strip.left + g_gui.scaled( 39 ) };
         const i32 text_left{ strip.left + g_gui.scaled( 41 ) };
@@ -421,7 +421,7 @@ static i32 draw_strip( rect_t strip, color_t frame, const cell_t ( &cells )[ WAT
         return text_left;
     }
 
-    if ( g_theme.m_nextgen_style )
+    if ( g_theme.m_nextgen_indicators )
     {
         color_t shadow{ g_theme.m_shadow };
         shadow.a = static_cast< u8 >( static_cast< u32 >( shadow.a ) * opacity / 255u );
@@ -501,27 +501,37 @@ static i32 draw_strip( rect_t strip, color_t frame, const cell_t ( &cells )[ WAT
 
 static void draw_island( rect_t strip, const cell_t ( &cells )[ WATERMARK_MAX_CELLS ], i32 count, u8 ink )
 {
-    const i32 radius{ g_gui.scaled( 7 ) };
-    color_t shadow{ g_theme.m_shadow };
-    gui::draw_drop_shadow( strip, g_gui.scaled( 13 ), g_gui.scaled( 4 ), shadow );
-    gui::fill_rounded_box( strip, radius, color_t{ 27, 30, 40, 248 } );
-    gui::stroke_rounded_box( strip, radius, color_t{ 14, 16, 22, 255 } );
-
     const i32 header_bottom{ strip.top + g_gui.scaled( 20 ) };
     const rect_t header{ strip.left + 1, strip.top + 1, strip.right - 1, header_bottom };
-    // Extend the rounded gradient below the header, then cover the extension with the body.
-    // This preserves rounded top corners without rounding the header's lower edge.
-    gui::fill_rounded_horizontal_gradient(
-        rect_t{ strip.left, strip.top, strip.right, header_bottom + radius }, radius,
-        g_theme.m_accent, g_theme.m_accent_end, false );
-    g_render.box( rect_t{ strip.left + 1, header_bottom, strip.right - 1,
-                          header_bottom + radius },
-                  color_t{ 27, 30, 40, 248 }, true );
-    gui::draw_nextgen_header_effect( rect_t{ header.left, header.top,
-                                              header.right - radius, header.bottom },
-                                     static_cast< float >( gui::clock( ) % 1000000ull ) * 0.001f,
-                                     255, g_gui.scaled( 50 ), g_gui.scaled( 4 ) );
-    gui::stroke_rounded_box( strip, radius, color_t{ 14, 16, 22, 255 } );
+    if ( g_theme.m_original_ateris_indicators )
+    {
+        g_render.box( strip, g_theme.m_ateris_background, true );
+        g_render.box( rect_t{ strip.left, strip.top, strip.right - 1, strip.bottom - 1 }, g_theme.m_ateris_border );
+        g_render.line( point_t{ header.left, header_bottom }, point_t{ header.right - 1, header_bottom },
+                       g_theme.m_ateris_border );
+    }
+    else
+    {
+        const i32 radius{ g_gui.scaled( 7 ) };
+        color_t shadow{ g_theme.m_shadow };
+        gui::draw_drop_shadow( strip, g_gui.scaled( 13 ), g_gui.scaled( 4 ), shadow );
+        gui::fill_rounded_box( strip, radius, color_t{ 27, 30, 40, 248 } );
+        gui::stroke_rounded_box( strip, radius, color_t{ 14, 16, 22, 255 } );
+
+        // Extend the rounded gradient below the header, then cover the extension with the body.
+        // This preserves rounded top corners without rounding the header's lower edge.
+        gui::fill_rounded_horizontal_gradient(
+            rect_t{ strip.left, strip.top, strip.right, header_bottom + radius }, radius,
+            g_theme.m_accent, g_theme.m_accent_end, false );
+        g_render.box( rect_t{ strip.left + 1, header_bottom, strip.right - 1,
+                              header_bottom + radius },
+                      color_t{ 27, 30, 40, 248 }, true );
+        gui::draw_nextgen_header_effect( rect_t{ header.left, header.top,
+                                                  header.right - radius, header.bottom },
+                                         static_cast< float >( gui::clock( ) % 1000000ull ) * 0.001f,
+                                         255, g_gui.scaled( 50 ), g_gui.scaled( 4 ) );
+        gui::stroke_rounded_box( strip, radius, color_t{ 14, 16, 22, 255 } );
+    }
 
     const i32 header_y{ g_gui.text_center_y( header.top, header.bottom - header.top ) };
     const auto shadow_text = [&]( point_t at, const char *text, render::text_align align = render::text_align::left )
@@ -621,7 +631,7 @@ watermark_placement_t draw_watermark( i32 screen_width, i32 screen_height, const
         if ( values.m_show_class ) push_cell( cells, count, values.m_class_name, MENU_TEXT_MUTED );
         if ( values.m_show_kd ) push_cell( cells, count, kd, MENU_TEXT_MUTED );
         if ( values.m_show_clock ) push_cell( cells, count, clock, MENU_TEXT_MUTED );
-    } else if ( g_theme.m_nextgen_style )
+    } else if ( g_theme.m_nextgen_indicators )
     {
         push_cell( cells, count, ASTRAL_XORSTR_STATIC( "astral" ), MENU_TEXT );
         push_cell( cells, count, ASTRAL_XORSTR_STATIC( "|" ), MENU_TEXT_DIM );
@@ -642,8 +652,8 @@ watermark_placement_t draw_watermark( i32 screen_width, i32 screen_height, const
     }
 
     const i32 width{ values.m_mode == 1 ? math::bigger( g_gui.scaled( ISLAND_MIN_WIDTH ), strip_width( cells, count ) + g_gui.scaled( 65 ) ) : strip_width( cells, count ) };
-    const i32 height{ g_gui.scaled( values.m_mode == 1 ? ISLAND_HEIGHT : g_theme.m_ateris_style ? 39 :
-                                   g_theme.m_nextgen_style ? NEXTGEN_WATERMARK_HEIGHT : WATERMARK_HEIGHT ) };
+    const i32 height{ g_gui.scaled( values.m_mode == 1 ? ISLAND_HEIGHT : g_theme.m_ateris_indicators ? 39 :
+                                   g_theme.m_nextgen_indicators ? NEXTGEN_WATERMARK_HEIGHT : WATERMARK_HEIGHT ) };
     const i32 margin{ g_gui.scaled( WATERMARK_MARGIN ) };
 
     if ( width + margin * 2 > screen_width || height + margin * 2 > screen_height )

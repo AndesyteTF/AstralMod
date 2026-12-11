@@ -185,18 +185,28 @@ indicator_frame_t draw_indicator_frame( const indicator_card_t &card, const char
     const rect_t bounds{ card.m_at.x, card.m_at.y + rise, card.m_at.x + card.m_width,
                          card.m_at.y + rise + card.m_height };
 
-    if ( g_theme.m_ateris_style )
+    if ( g_theme.m_ateris_indicators )
     {
         const i32 title_top{ bounds.top + 2 };
         const i32 title_y{ tiny_text_y( title_top, INDICATOR_TITLE_HEIGHT ) };
         const i32 title_bottom{ title_top + INDICATOR_TITLE_HEIGHT };
-        if ( filled )
+        if ( g_theme.m_original_ateris_indicators )
+        {
+            if ( filled )
+                g_render.box( bounds, gui::with_alpha( g_theme.m_ateris_background, enter ), true );
+            g_render.box( rect_t{ bounds.left, bounds.top, bounds.right - 1, bounds.bottom - 1 },
+                          gui::with_alpha( g_theme.m_ateris_border, enter ) );
+            g_render.line( point_t{ bounds.left + 1, title_bottom }, point_t{ bounds.right - 2, title_bottom },
+                           gui::with_alpha( g_theme.m_ateris_border, enter ) );
+        }
+        else if ( filled )
             gui::draw_ateris_chrome( bounds, enter );
         else
             g_render.box( rect_t{ bounds.left, bounds.top, bounds.right - 1, bounds.bottom - 1 },
-                          gui::with_alpha( CARD_BORDER, enter ) );
+                          gui::with_alpha( g_theme.m_ateris_border, enter ) );
         g_render.text( MENU_FONT_TINY( ), point_t{ bounds.left + 1 + INDICATOR_PADDING, title_y },
-                       gui::with_alpha( g_theme.m_accent, enter ), title );
+                       gui::with_alpha( g_theme.m_original_ateris_indicators ? title_color : g_theme.m_ateris_fade_end, enter ),
+                       title );
         return indicator_frame_t{ enter,
             rect_t{ bounds.left + 1 + INDICATOR_PADDING, title_bottom + 1,
                     bounds.right - 1 - INDICATOR_PADDING, bounds.bottom - 1 - INDICATOR_RULE_DEPTH },
@@ -209,18 +219,18 @@ indicator_frame_t draw_indicator_frame( const indicator_card_t &card, const char
 
     if ( filled )
     {
-        if ( g_theme.m_nextgen_style )
+        if ( g_theme.m_nextgen_indicators )
             gui::fill_rounded_box( bounds, g_gui.scaled( NEXTGEN_INDICATOR_RADIUS ),
                                    gui::with_alpha( color_t{ 34, 37, 47, 255 }, enter ) );
         else
             g_render.box( bounds, gui::with_alpha( CARD_BACKGROUND, enter ), true );
     }
     const color_t outline{ gui::with_alpha(
-        g_theme.m_nextgen_style
+        g_theme.m_nextgen_indicators
             ? gui::mix_color( color_t{ 19, 21, 28, 255 }, g_theme.m_accent, glow / 3 )
             : gui::mix_color( CARD_BORDER, g_theme.m_accent, glow ),
         enter ) };
-    if ( g_theme.m_nextgen_style )
+    if ( g_theme.m_nextgen_indicators )
         gui::stroke_rounded_box( bounds, g_gui.scaled( NEXTGEN_INDICATOR_RADIUS ), outline );
     else
         g_render.box( rect_t{ bounds.left, bounds.top, bounds.right - 1, bounds.bottom - 1 }, outline );
@@ -229,7 +239,7 @@ indicator_frame_t draw_indicator_frame( const indicator_card_t &card, const char
                             bounds.top + 1 + INDICATOR_TITLE_HEIGHT };
     const i32    title_y{ tiny_text_y( title_row.top, INDICATOR_TITLE_HEIGHT ) };
 
-    if ( g_theme.m_nextgen_style )
+    if ( g_theme.m_nextgen_indicators )
     {
         const i32 radius{ g_gui.scaled( NEXTGEN_INDICATOR_RADIUS ) };
         gui::fill_rounded_horizontal_gradient(
@@ -260,13 +270,13 @@ indicator_frame_t draw_indicator_frame( const indicator_card_t &card, const char
 
     g_render.text( MENU_FONT_TINY( ),
                    point_t{ title_row.left + INDICATOR_PADDING, title_y },
-                   gui::with_alpha( g_theme.m_nextgen_style ? color_t{ 255, 255, 255 } : title_color, enter ),
+                   gui::with_alpha( g_theme.m_nextgen_indicators ? color_t{ 255, 255, 255 } : title_color, enter ),
                    title, false, render::text_align::left );
 
     return indicator_frame_t{ enter,
                               rect_t{ bounds.left + 1 + INDICATOR_PADDING,
                                       title_row.bottom + 1 +
-                                          ( g_theme.m_nextgen_style ? 0 : INDICATOR_RULE_DEPTH ),
+                                          ( g_theme.m_nextgen_indicators ? 0 : INDICATOR_RULE_DEPTH ),
                                       bounds.right - 1 - INDICATOR_PADDING,
                                       bounds.bottom - 1 - INDICATOR_RULE_DEPTH },
                               point_t{ title_row.right - INDICATOR_PADDING, title_y } };
@@ -279,23 +289,14 @@ indicator_layout_t draw_indicator( const indicator_card_t &card, const char *tit
 
     const rect_t well{ frame.m_content };
 
-    if ( g_theme.m_nextgen_style )
-    {
-        gui::fill_rounded_box( well, g_gui.scaled( 2 ), gui::with_alpha( CONTROL_BACKGROUND, enter ) );
-        gui::stroke_rounded_box( well, g_gui.scaled( 2 ), gui::with_alpha( CONTROL_BORDER, enter ) );
-    } else
-    {
-        g_render.box( well, gui::with_alpha( CONTROL_BACKGROUND, enter ), true );
-        g_render.box( rect_t{ well.left, well.top, well.right - 1, well.bottom - 1 },
-                      gui::with_alpha( CONTROL_BORDER, enter ) );
-    }
+    draw_indicator_well( well, enter );
 
     const rect_t inner{ well.left + 1, well.top + 1, well.right - 1, well.bottom - 1 };
     const i32    washed{ static_cast< i32 >( card.m_fill * static_cast< float >( inner.right - inner.left ) +
                                              0.5f ) };
     const i32    fill_edge{ math::smaller( inner.left + washed, inner.right - 1 ) };
 
-    if ( g_theme.m_nextgen_style || g_theme.m_ateris_style )
+    if ( g_theme.m_nextgen_indicators || g_theme.m_ateris_indicators )
         draw_indicator_fill( well, card.m_fill, enter );
     else
     {
@@ -321,20 +322,21 @@ u8 indicator_glyph_alpha( u8 ready )
 
 void draw_indicator_well( rect_t well, u8 enter )
 {
-    if ( g_theme.m_nextgen_style )
+    if ( g_theme.m_nextgen_indicators )
     {
         gui::fill_rounded_box( well, g_gui.scaled( 2 ), gui::with_alpha( CONTROL_BACKGROUND, enter ) );
         gui::stroke_rounded_box( well, g_gui.scaled( 2 ), gui::with_alpha( CONTROL_BORDER, enter ) );
     } else
     {
-        g_render.box( well, gui::with_alpha( CONTROL_BACKGROUND, enter ), true );
+        g_render.box( well, gui::with_alpha( g_theme.m_ateris_indicators ? g_theme.m_ateris_background : CONTROL_BACKGROUND, enter ), true );
         g_render.box( rect_t{ well.left, well.top, well.right - 1, well.bottom - 1 },
-                      gui::with_alpha( CONTROL_BORDER, enter ) );
+                      gui::with_alpha( g_theme.m_ateris_indicators ? g_theme.m_ateris_border : CONTROL_BORDER, enter ) );
     }
 }
 
 void draw_indicator_stripe( rect_t well, u8 enter, color_t stripe )
 {
+    if ( g_theme.m_original_ateris_indicators ) return;
     g_render.box( rect_t{ well.left + 1, well.top + 1, well.left + 2, well.bottom - 1 },
                   gui::with_alpha( stripe, enter ), true );
 }
@@ -346,7 +348,15 @@ void draw_indicator_fill( rect_t well, float fill, u8 enter )
                                          static_cast< float >( inner.right - inner.left ) + 0.5f ) };
     if ( width <= 0 ) return;
 
-    if ( g_theme.m_ateris_style )
+    if ( g_theme.m_original_ateris_indicators )
+    {
+        const i32 top{ math::bigger( inner.top, inner.bottom - g_gui.scaled( 3 ) ) };
+        g_render.box( rect_t{ inner.left, top, inner.left + width, inner.bottom },
+                      gui::with_alpha( g_theme.m_ateris_fade_end, enter ), true );
+        return;
+    }
+
+    if ( g_theme.m_ateris_indicators )
     {
         g_render.gradient( rect_t{ inner.left, inner.top, inner.left + width, inner.bottom },
                            gui::with_alpha( g_theme.m_ateris_fade_start, enter ),
@@ -359,6 +369,35 @@ void draw_indicator_fill( rect_t well, float fill, u8 enter )
     gui::fill_horizontal_gradient( rect_t{ inner.left, inner.top, inner.left + width, inner.bottom },
                                    gui::with_alpha( g_theme.m_accent, alpha ),
                                    gui::with_alpha( g_theme.m_accent_end, alpha ), false );
+}
+
+void draw_ateris_indicator_meter( rect_t bounds, float progress, u8 opacity )
+{
+    const i32 left{ bounds.left };
+    const i32 right{ bounds.right };
+    const i32 top{ bounds.top };
+    const i32 height{ bounds.bottom - top };
+    if ( height <= 2 || right <= left || !opacity ) return;
+
+    const float x1{ static_cast< float >( left ) - 0.5f };
+    const float x2{ static_cast< float >( right ) - 0.5f };
+    const float y1{ static_cast< float >( top ) - 0.5f };
+    const float y2{ static_cast< float >( bounds.bottom ) - 0.5f };
+    const vec2 track_shape[]{ { x1 - height, y1 }, { x2, y1 }, { x2 + height, y2 }, { x1, y2 } };
+    const color_t track{ gui::with_alpha( color_t{ 39, 35, 37, 200 }, opacity ) };
+    const color_t track_ink[]{ track, track, track, track };
+    g_render.polygon( track_shape, track_ink, 4 );
+
+    const i32 fill{ static_cast< i32 >( math::clamp( progress, 0.0f, 1.0f ) * ( right - left ) + 0.5f ) };
+    if ( fill <= 0 ) return;
+    const color_t first{ gui::with_alpha( g_theme.m_ateris_fade_start, opacity ) };
+    const color_t last{ gui::with_alpha( g_theme.m_ateris_fade_end, opacity ) };
+    const float fill_right{ x1 + fill };
+    const float tip{ fill == right - left ? static_cast< float >( height - 2 ) : 0.0f };
+    const vec2 fill_shape[]{ { x1 - height + 2, y1 + 1 }, { fill_right, y1 + 1 },
+                             { fill_right + tip, y2 - 1 }, { x1, y2 - 1 } };
+    const color_t fill_ink[]{ first, last, last, first };
+    g_render.polygon( fill_shape, fill_ink, 4 );
 }
 
 i32 indicator_text_y( rect_t well )

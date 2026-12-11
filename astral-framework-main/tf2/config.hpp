@@ -636,6 +636,7 @@ public:
         bool    m_menu_blur{ false };
         bool    m_menu_astral_effect{ false };
         usize   m_menu_style{ gui::MENU_STYLE_NEXTGEN };
+        usize   m_indicator_style{ gui::INDICATOR_STYLE_MATCH_MENU };
         struct ateris_palette_t
         {
             color_t m_outline{ 15, 15, 15 };
@@ -673,6 +674,7 @@ public:
         point_t m_spectator_list_position{ 12, 126 };
         bool    m_binds_list{ false };
         bool    m_binds_list_show_always{ false };
+        bool    m_binds_list_bars{ false };
         usize   m_binds_list_name_mode{ 0 };
         point_t m_binds_list_position{ 170, 12 };
         bool    m_astral_sense{ false };

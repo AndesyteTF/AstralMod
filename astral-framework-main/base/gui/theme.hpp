@@ -177,6 +177,16 @@ namespace gui
         MENU_STYLE_COUNT,
     };
 
+    enum indicator_style_t : usize
+    {
+        INDICATOR_STYLE_MATCH_MENU,
+        INDICATOR_STYLE_CLASSIC,
+        INDICATOR_STYLE_NEXTGEN,
+        INDICATOR_STYLE_UNIQUE_ATERIS,
+        INDICATOR_STYLE_ATERIS,
+        INDICATOR_STYLE_COUNT,
+    };
+
     struct theme_t
     {
         color_t m_accent{ 46, 214, 188 };
@@ -194,6 +204,11 @@ namespace gui
         bool    m_astral_effect{ false };
         bool    m_nextgen_style{ false };
         bool    m_ateris_style{ false };
+        bool    m_ateris_indicators{ false };
+        bool    m_original_ateris_indicators{ false };
+        bool    m_nextgen_indicators{ false };
+        color_t m_ateris_background{ 9, 5, 19 };
+        color_t m_ateris_border{ 69, 49, 130 };
         color_t m_ateris_outline{ 15, 15, 15 };
         color_t m_ateris_fade_start{ 45, 226, 230 };
         color_t m_ateris_fade_end{ 196, 108, 241 };
