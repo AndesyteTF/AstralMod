@@ -659,6 +659,15 @@ rewind_window_t lag_compensation::rewind_window( i32 ticks_ahead, i32 hold ) con
                                             net_channel->GetLatency( FLOW_INCOMING ) +
                                             TICKS_TO_TIME( TIME_TO_TICKS( lerp_time( ) ) ),
                                         0.0f, window.m_unlag );
+
+    if ( g_cfg.m_legitbot.m_legit_backtrack )
+    {
+        // Legit: cap to ~100ms. SemiLegit: cap to 200ms.
+        const float cap = g_cfg.m_legitbot.m_semilegit_backtrack ? 0.2f : 0.1f;
+        window.m_unlag   = math::smaller( window.m_unlag, cap );
+        window.m_correct = math::clamp( window.m_correct, 0.0f, window.m_unlag );
+    }
+
     return window;
 }
 

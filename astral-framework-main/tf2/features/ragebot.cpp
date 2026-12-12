@@ -1260,6 +1260,14 @@ void ragebot::think( )
                                                  static_cast< usize >( config::ragebot_t::AIM_TYPE_COUNT - 1 ) );
         this->m_resolved_fov = math::clamp( projectile_override.m_fov, 1, 180 );
     }
+    // Legit aimbot mode: restrict to legit behavior (only one mode active at a time).
+    if ( g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT )
+    {
+        this->m_resolved_aim_type = ( g_cfg.m_legitbot.m_aim_type == config::legitbot_t::AIM_HUMANIZED )
+            ? config::ragebot_t::AIM_HUMANIZED
+            : config::ragebot_t::AIM_LEGIT;
+        this->m_resolved_fov = math::clamp( this->m_resolved_fov, 1, 30 );
+    }
 
     this->m_projectile_trigger_active = run_projectile_trigger &&
                                         m_weapon_data.m_weapon_type == weapon_type::projectile_weapon;
@@ -2276,21 +2284,27 @@ bool ragebot::get_best_target( ragebot_target_t &out )
     const double now{ g_tf2.m_engine->Plat_FloatTime( ) };
     const bool   humanized{ m_resolved_aim_type == config::ragebot_t::AIM_HUMANIZED ||
                             m_resolved_aim_type == config::ragebot_t::AIM_LEGIT };
-    const bool   prefer_human_target{ humanized && this->m_human_target != INVALID_EHANDLE_INDEX };
+    const bool   target_lock_enabled{ g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT && g_cfg.m_legitbot.m_target_lock };
+    const bool   prefer_human_target{ ( humanized || target_lock_enabled ) && this->m_human_target != INVALID_EHANDLE_INDEX };
     auto sample_range = [ ]( i32 min_v, i32 max_v ) -> i32
     {
         if ( max_v < min_v ) max_v = min_v;
         return g_tf2.random_int( min_v, max_v );
     };
-    const i32    switch_sample_ms{ this->m_human_switch_sample_ms > 0
-                                       ? this->m_human_switch_sample_ms
-                                       : sample_range( g_cfg.m_ragebot.m_humanized_switch_ms_min, g_cfg.m_ragebot.m_humanized_switch_ms_max ) };
+    const i32    switch_sample_ms{
+        target_lock_enabled
+            ? sample_range( math::clamp( g_cfg.m_legitbot.m_target_switch_delay_min, 0, 500 ),
+                            math::clamp( g_cfg.m_legitbot.m_target_switch_delay_max, 0, 500 ) )
+            : ( this->m_human_switch_sample_ms > 0
+                    ? this->m_human_switch_sample_ms
+                    : sample_range( g_cfg.m_ragebot.m_humanized_switch_ms_min, g_cfg.m_ragebot.m_humanized_switch_ms_max ) )
+    };
     const i32    lock_sample_ms{ this->m_human_lock_sample_ms > 0
                                      ? this->m_human_lock_sample_ms
                                      : sample_range( g_cfg.m_ragebot.m_humanized_lock_ms_min, g_cfg.m_ragebot.m_humanized_lock_ms_max ) };
     const double switch_ms{ static_cast< double >( math::clamp( switch_sample_ms, 0, 2000 ) ) * 0.001 };
     const bool   human_lock_active{
-        prefer_human_target &&
+        prefer_human_target && !target_lock_enabled &&
         ( now - this->m_human_acquired_time ) <
             static_cast< double >( math::clamp( lock_sample_ms, 0, 2000 ) ) * 0.001
     };
@@ -8025,6 +8039,19 @@ void ragebot::aim_at_target( const ragebot_target_t &tgt )
     const bool managed_charge{ this->m_charge_managed };
     const bool starting_charge{ this->m_charge_starting };
 
+    // Overaim: intentionally overshoot past the target on purpose.
+    if ( g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT && g_cfg.m_legitbot.m_overaim )
+    {
+        const i32 chance{ math::clamp( g_cfg.m_legitbot.m_overaim_chance, 0, 100 ) };
+        if ( chance > 0 && ( g_tf2.random_int( 0, 99 ) < chance ) )
+        {
+            vec3 delta{ math::normalize_yaw( aim_angle.x - this->m_view_angles.x ),
+                        math::normalize_yaw( aim_angle.y - this->m_view_angles.y ), 0.0f };
+            aim_angle.x = math::clamp( aim_angle.x + delta.x * 0.18f, -89.0f, 89.0f );
+            aim_angle.y = math::normalize_yaw( aim_angle.y + delta.y * 0.18f );
+        }
+    }
+
     const bool thrown_jar{ g_cl.is_delayed_throw_weapon( g_cl.m_weapon ) };
     const usize aim_type{ resolve_aim_type( tgt.m_fov_to, m_resolved_aim_type ) };
     const vec3 initial_exact{ ragebot_exact_angle( aim_angle, m_weapon_data.m_weapon_type ) };
@@ -8037,7 +8064,8 @@ void ragebot::aim_at_target( const ragebot_target_t &tgt )
     const bool human_style{ !this->m_projectile_trigger_only &&
                             ( aim_type == config::ragebot_t::AIM_HUMANIZED ||
                               aim_type == config::ragebot_t::AIM_LEGIT ) };
-    if ( human_style )
+    const bool target_lock_enabled{ g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT && g_cfg.m_legitbot.m_target_lock };
+    if ( human_style || target_lock_enabled )
     {
         auto sample_range = [ ]( i32 min_v, i32 max_v ) -> i32
         {
@@ -8095,10 +8123,20 @@ void ragebot::aim_at_target( const ragebot_target_t &tgt )
     if ( !this->m_projectile_trigger_only &&
          visible_aim_type( aim_type ) && convergence > fire_convergence )
     {
-        able_to_fire = false;
-        if ( human_style )
+        bool premature{ false };
+        if ( g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT && g_cfg.m_legitbot.m_miss_chance && able_to_fire )
         {
-            this->m_human_ready_time = 0.0;
+            const i32 chance{ math::clamp( g_cfg.m_legitbot.m_miss_chance_value, 0, 100 ) };
+            premature = ( g_tf2.random_int( 0, 99 ) < chance );
+        }
+
+        if ( !premature )
+        {
+            able_to_fire = false;
+            if ( human_style )
+            {
+                this->m_human_ready_time = 0.0;
+            }
         }
     }
 
@@ -8339,6 +8377,7 @@ void ragebot::aim_at_target( const ragebot_target_t &tgt )
     if ( !this->m_projectile_trigger_only && visible_aim_type( aim_type ) )
     {
         applied_angle = ragebot_steered_angle( m_view_angles, exact_angle, tgt.m_entity, aim_type, m_resolved_fov );
+
         g_cl.m_cmd->viewangles = applied_angle;
         g_tf2.m_engine->SetViewAngles( applied_angle );
     } else if ( !this->m_projectile_trigger_only && aim_type == config::ragebot_t::AIM_LOCKING )

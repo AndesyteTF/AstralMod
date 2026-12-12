@@ -787,6 +787,7 @@ static void config_fields( config::melee_t &value, visitor &field )
     field( ASTRAL_XORSTR( "auto_backstab" ).get( ), value.m_auto_backstab );
     field( ASTRAL_XORSTR( "swing_prediction" ).get( ), value.m_swing_prediction );
     field( ASTRAL_XORSTR( "always_crit" ).get( ), value.m_always_crit );
+    field( ASTRAL_XORSTR( "rage_anyway" ).get( ), value.m_rage_anyway );
 }
 
 template< typename visitor >
@@ -862,6 +863,32 @@ static void config_fields( config::triggerbot_t &value, visitor &field )
     field( ASTRAL_XORSTR( "triggerbot_targets" ).get( ), value.m_targets );
     field( ASTRAL_XORSTR( "triggerbot_ignores" ).get( ), value.m_ignores );
     field( ASTRAL_XORSTR( "triggerbot_hitboxes" ).get( ), value.m_hitboxes );
+    field( ASTRAL_XORSTR( "humanized" ).get( ), value.m_humanized );
+    field( ASTRAL_XORSTR( "delay_min" ).get( ), value.m_delay_min );
+    field( ASTRAL_XORSTR( "delay_max" ).get( ), value.m_delay_max );
+    field( ASTRAL_XORSTR( "afterburst" ).get( ), value.m_afterburst );
+    field( ASTRAL_XORSTR( "afterburst_min" ).get( ), value.m_afterburst_min );
+    field( ASTRAL_XORSTR( "afterburst_max" ).get( ), value.m_afterburst_max );
+}
+
+template< typename visitor >
+static void config_fields( config::legitbot_t &value, visitor &field )
+{
+    field( ASTRAL_XORSTR( "mode" ).get( ), value.m_mode );
+    field( ASTRAL_XORSTR( "aim_type" ).get( ), value.m_aim_type );
+    field( ASTRAL_XORSTR( "enabled" ).get( ), value.m_enabled );
+    field( ASTRAL_XORSTR( "key" ).get( ), value.m_key );
+    field( ASTRAL_XORSTR( "aim_assist" ).get( ), value.m_aim_assist );
+    field( ASTRAL_XORSTR( "aim_assist_resistance" ).get( ), value.m_aim_assist_resistance );
+    field( ASTRAL_XORSTR( "target_lock" ).get( ), value.m_target_lock );
+    field( ASTRAL_XORSTR( "target_switch_delay_min" ).get( ), value.m_target_switch_delay_min );
+    field( ASTRAL_XORSTR( "target_switch_delay_max" ).get( ), value.m_target_switch_delay_max );
+    field( ASTRAL_XORSTR( "miss_chance" ).get( ), value.m_miss_chance );
+    field( ASTRAL_XORSTR( "miss_chance_value" ).get( ), value.m_miss_chance_value );
+    field( ASTRAL_XORSTR( "overaim" ).get( ), value.m_overaim );
+    field( ASTRAL_XORSTR( "overaim_chance" ).get( ), value.m_overaim_chance );
+    field( ASTRAL_XORSTR( "legit_backtrack" ).get( ), value.m_legit_backtrack );
+    field( ASTRAL_XORSTR( "semilegit_backtrack" ).get( ), value.m_semilegit_backtrack );
 }
 
 template< typename visitor >
@@ -1162,6 +1189,7 @@ static void config_fields( config &value, visitor &field )
     field( ASTRAL_XORSTR( "mvm" ).get( ), value.m_mvm );
     field( ASTRAL_XORSTR( "exploits" ).get( ), value.m_exploits );
     field( ASTRAL_XORSTR( "ragebot" ).get( ), value.m_ragebot );
+    field( ASTRAL_XORSTR( "legitbot" ).get( ), value.m_legitbot );
     field( ASTRAL_XORSTR( "melee" ).get( ), value.m_melee );
     field( ASTRAL_XORSTR( "rjump" ).get( ), value.m_rjump );
     field( ASTRAL_XORSTR( "lagcomp" ).get( ), value.m_lagcomp );

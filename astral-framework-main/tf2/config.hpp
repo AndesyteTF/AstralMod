@@ -1438,6 +1438,7 @@ public:
         bool   m_auto_backstab{ false };
         bool   m_swing_prediction{ true };
         bool   m_always_crit{ false };
+        bool   m_rage_anyway{ false }; // Melee-only: ignore Legit-mode restrictions
     };
 
     struct rjump_t
@@ -1520,6 +1521,59 @@ public:
         bool   m_ignores[ IGNORE_COUNT ]{ true, false, true, true, true, true, true, true, true, true };
         // pelvis, stomach, lower chest, chest, upper chest, head, arms, legs
         bool   m_hitboxes[ HITSCAN_COUNT ]{ true, true, true, true, true, true, true, true };
+
+        // Humanized triggerbot
+        bool m_humanized{ false };
+        i32  m_delay_min{ 30 };  // ms
+        i32  m_delay_max{ 90 };  // ms
+
+        // Afterburst: keep firing for a set time after trigger condition
+        bool m_afterburst{ false };
+        i32  m_afterburst_min{ 60 };  // ms
+        i32  m_afterburst_max{ 180 }; // ms (absolute max 300 enforced in code)
+    };
+
+    struct legitbot_t
+    {
+        enum : usize
+        {
+            MODE_RAGE = 0,
+            MODE_LEGIT = 1,
+            MODE_COUNT,
+        };
+
+        enum : usize
+        {
+            AIM_LEGIT = 0,
+            AIM_HUMANIZED = 1,
+            AIM_COUNT,
+        };
+
+        usize  m_mode{ MODE_RAGE }; // Default stays as Rage
+        usize  m_aim_type{ AIM_LEGIT }; // Legit-mode aim type (Legit / Humanized)
+        bool   m_enabled{ false };
+        bind_t m_key{ };
+
+        // Aim Assist: prevent aiming away from the locked target
+        bool m_aim_assist{ false };
+        i32  m_aim_assist_resistance{ 85 }; // % (0-100), default 85
+
+        // Target Lock: once locked, stay on target
+        bool m_target_lock{ false };
+        i32  m_target_switch_delay_min{ 120 }; // ms
+        i32  m_target_switch_delay_max{ 300 }; // ms (absolute max 500 enforced in code)
+
+        // Miss Chance: chance to fire prematurely before reaching target
+        bool m_miss_chance{ false };
+        i32  m_miss_chance_value{ 35 }; // %, default 35
+
+        // Overaim: intentionally overshoot past the target
+        bool m_overaim{ false };
+        i32  m_overaim_chance{ 15 }; // %
+
+        // Legit Backtrack: shorten window to what looks legit
+        bool m_legit_backtrack{ false };
+        bool m_semilegit_backtrack{ false }; // raises cap to 200ms (normal cap 100ms)
     };
 
     struct auto_vacc_t
@@ -2317,6 +2371,7 @@ public:
     mvm_t             m_mvm{ };
     exploits_t        m_exploits{ };
     ragebot_t         m_ragebot{ };
+    legitbot_t        m_legitbot{ };
     melee_t           m_melee{ };
     rjump_t           m_rjump{ };
     lagcomp_t         m_lagcomp{ };

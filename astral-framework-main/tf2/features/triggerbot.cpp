@@ -9,24 +9,41 @@ ASTRAL_NO_DESTROY triggerbot g_triggerbot{ };
 
 void triggerbot::run( )
 {
+    const double now{ g_tf2.m_globals ? static_cast< double >( g_tf2.m_globals->curtime ) : 0.0 };
+
+    const bool afterburst_active{
+        g_cfg.m_triggerbot.m_afterburst && this->m_afterburst_until > now
+    };
+
     if ( !g_cfg.m_triggerbot.m_enabled )
     {
+        this->m_had_target        = false;
+        this->m_delay_sample_ms   = -1;
+        this->m_afterburst_until  = 0.0;
+        this->m_afterburst_sample_ms = -1;
         return;
     }
 
     if ( !g_cl.m_cmd || !g_cl.m_local || !g_cl.m_weapon || !g_cl.m_local->IsAlive( ) )
     {
+        this->m_had_target      = false;
+        this->m_delay_sample_ms = -1;
         return;
     }
 
     if ( g_cl.m_local->IsTaunting( ) || g_cl.m_local->IsInKart( ) || g_cl.m_local->IsGhost( ) )
     {
+        this->m_had_target      = false;
+        this->m_delay_sample_ms = -1;
         return;
     }
 
     // with no key bound it runs constantly, like the airblast
     if ( !gui::bind_active( g_cfg.m_triggerbot.m_key ) )
     {
+        this->m_had_target      = false;
+        this->m_delay_sample_ms = -1;
+        this->m_afterburst_until = 0.0;
         return;
     }
 
@@ -36,13 +53,12 @@ void triggerbot::run( )
         return;
     }
 
-    // the weapon cannot attack yet
-    if ( !g_cl.weapon_attack_allowed( g_tf2.m_globals->curtime ) ||
-         g_cl.m_weapon->m_bInReload( ) ||
-         g_cl.m_weapon->m_flNextPrimaryAttack( ) > g_tf2.m_globals->curtime )
-    {
-        return;
-    }
+    // the weapon cannot attack yet (but allow afterburst to keep holding attack)
+    const bool can_attack{
+        g_cl.weapon_attack_allowed( g_tf2.m_globals->curtime ) &&
+        !g_cl.m_weapon->m_bInReload( ) &&
+        g_cl.m_weapon->m_flNextPrimaryAttack( ) <= g_tf2.m_globals->curtime
+    };
 
     // the crosshair's real direction: engine view angles are untouched by silent aim
     vec3 view{ };
@@ -54,12 +70,54 @@ void triggerbot::run( )
     const vec3 shoot_pos{ g_cl.m_local->Weapon_ShootPosition( ) };
     const vec3 end{ shoot_pos + forward * MAX_TRACE_LENGTH };
 
-    if ( !this->over_player( shoot_pos, end ) && !this->over_building( shoot_pos, end ) )
+    const bool has_target{ this->over_player( shoot_pos, end ) || this->over_building( shoot_pos, end ) };
+
+    if ( has_target )
     {
-        return;
+        if ( !this->m_had_target )
+        {
+            this->m_had_target      = true;
+            this->m_target_seen_time = now;
+            const i32 min_ms{ math::clamp( g_cfg.m_triggerbot.m_delay_min, 0, 1000 ) };
+            i32 max_ms{ math::clamp( g_cfg.m_triggerbot.m_delay_max, 0, 1000 ) };
+            if ( max_ms < min_ms ) max_ms = min_ms;
+            this->m_delay_sample_ms = g_tf2.random_int( min_ms, max_ms );
+        }
+    }
+    else
+    {
+        this->m_had_target      = false;
+        this->m_delay_sample_ms = -1;
     }
 
-    g_cl.m_cmd->buttons |= IN_ATTACK;
+    bool should_fire{ false };
+    if ( has_target && can_attack )
+    {
+        if ( g_cfg.m_triggerbot.m_humanized )
+        {
+            const i32 delay_ms{ this->m_delay_sample_ms > 0 ? this->m_delay_sample_ms : 0 };
+            const double delay_s{ static_cast< double >( delay_ms ) * 0.001 };
+            should_fire = ( now - this->m_target_seen_time ) >= delay_s;
+        }
+        else
+        {
+            should_fire = true;
+        }
+    }
+
+    // Afterburst: keep firing for a set time after a trigger fire.
+    if ( should_fire && g_cfg.m_triggerbot.m_afterburst )
+    {
+        const i32 min_ms{ math::clamp( g_cfg.m_triggerbot.m_afterburst_min, 0, 300 ) };
+        const i32 max_ms{ math::clamp( g_cfg.m_triggerbot.m_afterburst_max, min_ms, 300 ) };
+        this->m_afterburst_sample_ms = g_tf2.random_int( min_ms, max_ms );
+        this->m_afterburst_until     = now + static_cast< double >( this->m_afterburst_sample_ms ) * 0.001;
+    }
+
+    if ( should_fire || afterburst_active )
+    {
+        g_cl.m_cmd->buttons |= IN_ATTACK;
+    }
 }
 
 bool triggerbot::player_allowed( C_TFPlayer *player ) const

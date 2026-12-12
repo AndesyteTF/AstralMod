@@ -1069,9 +1069,16 @@ void melee_assist::aim( const vec3 &angle, i32 declare_tick )
     const vec3 original{ g_cl.m_cmd->viewangles };
     vec3 view_angle{ angle };
 
-    const usize aim_type{ math::clamp( g_cfg.m_melee.m_aim_type,
-                                       static_cast< usize >( 0 ),
-                                       static_cast< usize >( config::melee_t::AIM_TYPE_COUNT - 1 ) ) };
+    usize aim_type{ math::clamp( g_cfg.m_melee.m_aim_type,
+                                 static_cast< usize >( 0 ),
+                                 static_cast< usize >( config::melee_t::AIM_TYPE_COUNT - 1 ) ) };
+    // Legit aimbot mode restricts aim types to Legit/Humanized. Melee can opt out via "Rage Anyway".
+    if ( g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT && !g_cfg.m_melee.m_rage_anyway )
+    {
+        aim_type = ( g_cfg.m_legitbot.m_aim_type == config::legitbot_t::AIM_HUMANIZED )
+            ? config::melee_t::AIM_HUMANIZED
+            : config::melee_t::AIM_LEGIT;
+    }
     const bool steered{ aim_type == config::melee_t::AIM_SMOOTH ||
                         aim_type == config::melee_t::AIM_ASSISTIVE ||
                         aim_type == config::melee_t::AIM_LEGIT ||

@@ -1056,7 +1056,7 @@ static void build_ragebot_visuals( gui::sub_tab *visuals )
         ->set_render_on( &shot_path_shown );
 }
 
-static void build_hitscan_trigger( gui::group_box *trigger )
+static void build_hitscan_trigger( gui::group_box *trigger, gui::group_box *humanized = nullptr )
 {
     static const char *const TARGETS[]{
         ASTRAL_XORSTR_STATIC( "Players" ), ASTRAL_XORSTR_STATIC( "Sentry guns" ),
@@ -1085,11 +1085,36 @@ static void build_hitscan_trigger( gui::group_box *trigger )
                                                    config::IGNORE_COUNT, g_cfg.m_triggerbot.m_ignores ) };
 
     enabled->add_module< gui::keybind >( string_view{ }, &g_cfg.m_triggerbot.m_key );
-    enabled->set_tooltip( ASTRAL_XORSTR_STATIC( "Fires the moment the crosshair covers a valid hitscan target. With no key bound it runs constantly." ) )
+    enabled->set_tooltip( ASTRAL_XORSTR_STATIC( "Fires the moment the crosshair covers a valid hitscan target. With no key bound it runs constantly. Shared by legit and rage." ) )
         ->set_keywords( ASTRAL_XORSTR_STATIC( "triggerbot hitscan trigger auto shoot fire click" ) );
     targets->set_render_on( &g_cfg.m_triggerbot.m_enabled );
     hitboxes->set_render_on( &g_cfg.m_triggerbot.m_enabled );
     ignores->set_render_on( &g_cfg.m_triggerbot.m_enabled );
+
+    if ( humanized )
+    {
+        auto human{ humanized->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Humanized triggerbot" ), &g_cfg.m_triggerbot.m_humanized ) };
+        human->set_tooltip( ASTRAL_XORSTR_STATIC( "Adds a random reaction delay before the triggerbot fires." ) );
+        human->set_render_on( &g_cfg.m_triggerbot.m_enabled );
+
+        auto delay{ humanized->add< gui::slider_range_int >( ASTRAL_XORSTR_STATIC( "Reaction delay" ),
+                                                             &g_cfg.m_triggerbot.m_delay_min,
+                                                             &g_cfg.m_triggerbot.m_delay_max,
+                                                             0, 1000, ASTRAL_XORSTR_STATIC( "ms" ) ) };
+        delay->set_tooltip( ASTRAL_XORSTR_STATIC( "Random delay range before firing after a valid target enters the crosshair." ) );
+        delay->set_render_on( &g_cfg.m_triggerbot.m_humanized );
+
+        auto afterburst{ humanized->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Afterburst" ), &g_cfg.m_triggerbot.m_afterburst ) };
+        afterburst->set_tooltip( ASTRAL_XORSTR_STATIC( "Keeps firing for a short random duration after a trigger shot (max 300ms)." ) );
+        afterburst->set_render_on( &g_cfg.m_triggerbot.m_enabled );
+
+        auto burst{ humanized->add< gui::slider_range_int >( ASTRAL_XORSTR_STATIC( "Afterburst duration" ),
+                                                             &g_cfg.m_triggerbot.m_afterburst_min,
+                                                             &g_cfg.m_triggerbot.m_afterburst_max,
+                                                             0, 300, ASTRAL_XORSTR_STATIC( "ms" ) ) };
+        burst->set_tooltip( ASTRAL_XORSTR_STATIC( "How long to keep firing after trigger activation. Capped at 300ms." ) );
+        burst->set_render_on( &g_cfg.m_triggerbot.m_afterburst );
+    }
 }
 
 static void build_ragebot( )
@@ -1237,16 +1262,97 @@ static void build_ragebot( )
         ASTRAL_XORSTR_STATIC( "Quickiebomb Launcher" ),
     };
 
-    auto aim{ g_gui.add_tab( ASTRAL_XORSTR_STATIC( "Ragebot" ), ICON_CROSSHAIR ) };
+    auto aim{ g_gui.add_tab( ASTRAL_XORSTR_STATIC( "Aimbot" ), ICON_CROSSHAIR ) };
     auto general{ aim->add_subtab( ASTRAL_XORSTR_STATIC( "General" ) ) };
     auto visuals{ aim->add_subtab( ASTRAL_XORSTR_STATIC( "Visuals" ) ) };
     auto trigger{ aim->add_subtab( ASTRAL_XORSTR_STATIC( "Triggerbot" ) ) };
+
+    static const char *const AIMBOT_MODES_MAIN[]{
+        ASTRAL_XORSTR_STATIC( "Rage" ),
+        ASTRAL_XORSTR_STATIC( "Legit" ),
+    };
+    static const auto aimbot_rage_mode = ( bool ( * )( ) )( [ ]
+    {
+        return g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_RAGE;
+    } );
+    static const auto aimbot_legit_mode = ( bool ( * )( ) )( [ ]
+    {
+        return g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT;
+    } );
+
+    auto mode_group{ general->add_group( ICON_CROSSHAIR, ASTRAL_XORSTR_STATIC( "Aimbot Mode" ), gui::column_t::left ) };
+    auto mode_bar{ mode_group->add< gui::segment_bar >( AIMBOT_MODES_MAIN, config::legitbot_t::MODE_COUNT, &g_cfg.m_legitbot.m_mode ) };
+    mode_bar->set_tooltip( ASTRAL_XORSTR_STATIC( "Rage keeps the existing ragebot set. Legit switches to the legit aimbot package. Only one mode is active at a time." ) );
 
     auto global{ general->add_group( ICON_CROSSHAIR, ASTRAL_XORSTR_STATIC( "Global" ), gui::column_t::left ) };
     auto melee{ general->add_group( ICON_CROSSHAIR, ASTRAL_XORSTR_STATIC( "Melee (Global)" ), gui::column_t::left ) };
     auto conditional_aim{ general->add_group( ICON_EYE, ASTRAL_XORSTR_STATIC( "Conditional aim types" ), gui::column_t::right ) };
     auto hitscan_trigger{ trigger->add_group( ICON_CROSSHAIR, ASTRAL_XORSTR_STATIC( "Hitscan Trigger" ), gui::column_t::left ) };
-    build_hitscan_trigger( hitscan_trigger );
+    auto trigger_humanized{ trigger->add_group( ICON_RULER, ASTRAL_XORSTR_STATIC( "Humanized / Afterburst" ), gui::column_t::right ) };
+    build_hitscan_trigger( hitscan_trigger, trigger_humanized );
+
+    // Legit package (alongside ragebot)
+    auto legit_main{ general->add_group( ICON_CROSSHAIR, ASTRAL_XORSTR_STATIC( "Aim Assist" ), gui::column_t::right ) };
+    auto legit_target{ general->add_group( ICON_EYE, ASTRAL_XORSTR_STATIC( "Targeting" ), gui::column_t::right ) };
+    auto legit_backtrack{ general->add_group( ICON_RULER, ASTRAL_XORSTR_STATIC( "Legit Backtrack" ), gui::column_t::right ) };
+
+    static const auto legit_mode_active = ( bool ( * )( ) )( [ ]
+    {
+        return g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT;
+    } );
+
+    // Legit features are active whenever Legit mode is selected (no separate enable switch).
+
+    auto overaim{ legit_main->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Overaim" ), &g_cfg.m_legitbot.m_overaim ) };
+    overaim->set_tooltip( ASTRAL_XORSTR_STATIC( "Intentionally overshoots past the target on purpose." ) );
+    overaim->set_render_on( legit_mode_active );
+
+    static const auto overaim_on = ( bool ( * )( ) )( [ ]
+    {
+        return g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT && g_cfg.m_legitbot.m_overaim;
+    } );
+    auto overaim_chance{ legit_main->add< gui::slider_int >( ASTRAL_XORSTR_STATIC( "Overaim chance" ), &g_cfg.m_legitbot.m_overaim_chance, 0, 100, ASTRAL_XORSTR_STATIC( "%" ) ) };
+    overaim_chance->set_tooltip( ASTRAL_XORSTR_STATIC( "Chance to overshoot past the target." ) );
+    overaim_chance->set_render_on( overaim_on );
+
+    auto miss_chance{ legit_main->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Miss chance" ), &g_cfg.m_legitbot.m_miss_chance ) };
+    miss_chance->set_tooltip( ASTRAL_XORSTR_STATIC( "Allows the aimbot to fire prematurely before fully reaching the target." ) );
+    miss_chance->set_render_on( legit_mode_active );
+
+    static const auto miss_chance_on = ( bool ( * )( ) )( [ ]
+    {
+        return g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT && g_cfg.m_legitbot.m_miss_chance;
+    } );
+    auto miss_chance_value{ legit_main->add< gui::slider_int >( ASTRAL_XORSTR_STATIC( "Miss chance value" ), &g_cfg.m_legitbot.m_miss_chance_value, 0, 100, ASTRAL_XORSTR_STATIC( "%" ) ) };
+    miss_chance_value->set_tooltip( ASTRAL_XORSTR_STATIC( "Chance to fire prematurely before reaching the target. Default 35%." ) );
+    miss_chance_value->set_render_on( miss_chance_on );
+
+    auto target_lock{ legit_target->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Target lock" ), &g_cfg.m_legitbot.m_target_lock ) };
+    target_lock->set_tooltip( ASTRAL_XORSTR_STATIC( "Once locked onto a target, stay on it until the switch delay allows switching." ) );
+    target_lock->set_render_on( legit_mode_active );
+
+    static const auto target_lock_on = ( bool ( * )( ) )( [ ]
+    {
+        return g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT && g_cfg.m_legitbot.m_target_lock;
+    } );
+    auto target_switch{ legit_target->add< gui::slider_range_int >( ASTRAL_XORSTR_STATIC( "Target switch delay" ),
+                                                                    &g_cfg.m_legitbot.m_target_switch_delay_min,
+                                                                    &g_cfg.m_legitbot.m_target_switch_delay_max,
+                                                                    0, 500, ASTRAL_XORSTR_STATIC( "ms" ) ) };
+    target_switch->set_tooltip( ASTRAL_XORSTR_STATIC( "Delay before switching to a new target (min/max). Absolute max 500ms." ) );
+    target_switch->set_render_on( target_lock_on );
+
+    auto legit_bt{ legit_backtrack->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Legit backtrack" ), &g_cfg.m_legitbot.m_legit_backtrack ) };
+    legit_bt->set_tooltip( ASTRAL_XORSTR_STATIC( "Caps backtrack to a legit-looking window (max ~100ms)." ) );
+    legit_bt->set_render_on( legit_mode_active );
+
+    static const auto legit_backtrack_on = ( bool ( * )( ) )( [ ]
+    {
+        return g_cfg.m_legitbot.m_mode == config::legitbot_t::MODE_LEGIT && g_cfg.m_legitbot.m_legit_backtrack;
+    } );
+    auto semilegit{ legit_backtrack->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "SemiLegit" ), &g_cfg.m_legitbot.m_semilegit_backtrack ) };
+    semilegit->set_tooltip( ASTRAL_XORSTR_STATIC( "Raises the legit backtrack cap to 200ms." ) );
+    semilegit->set_render_on( legit_backtrack_on );
 
     auto aim_rings{ conditional_aim->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Enable Rings" ),
                                                             &g_cfg.m_ragebot.m_aim_rings ) };
@@ -1362,7 +1468,15 @@ static void build_ragebot( )
 
     auto aim_type{ global->add< gui::combo_box >( ASTRAL_XORSTR_STATIC( "Aim type" ), AIM_TYPES, config::ragebot_t::AIM_TYPE_COUNT, &g_cfg.m_ragebot.m_aim_type ) };
     aim_type->set_tooltip( ASTRAL_XORSTR_STATIC( "Controls how solved aim angles are applied to your view and outgoing command." ) );
-    SET_ELEMENT( aim_type );
+    aim_type->set_render_on( aimbot_rage_mode );
+
+    static const char *const LEGIT_AIM_TYPES[]{
+        ASTRAL_XORSTR_STATIC( "Legit" ),
+        ASTRAL_XORSTR_STATIC( "Humanized" ),
+    };
+    auto legit_aim_type{ global->add< gui::combo_box >( ASTRAL_XORSTR_STATIC( "Aim type (Legit)" ), LEGIT_AIM_TYPES, config::legitbot_t::AIM_COUNT, &g_cfg.m_legitbot.m_aim_type ) };
+    legit_aim_type->set_tooltip( ASTRAL_XORSTR_STATIC( "Legit mode aim type. Restricted to Legit and Humanized." ) );
+    legit_aim_type->set_render_on( aimbot_legit_mode );
 
     static const auto ragebot_smooth_aim = ( bool ( * )( ) )( [ ]
     {
@@ -1465,7 +1579,11 @@ static void build_ragebot( )
 
     auto fov{ global->add< gui::slider_int >( ASTRAL_XORSTR_STATIC( "FOV" ), &g_cfg.m_ragebot.m_fov, 1, 180, ASTRAL_XORSTR_STATIC( "deg" ) ) };
     fov->set_tooltip( ASTRAL_XORSTR_STATIC( "Dictates how many degrees the ragebot can scan for targets within. Setting to 180 disables all restrictions." ) );
-    SET_ELEMENT( fov );
+    fov->set_render_on( aimbot_rage_mode );
+
+    auto legit_fov{ global->add< gui::slider_int >( ASTRAL_XORSTR_STATIC( "FOV (Legit)" ), &g_cfg.m_ragebot.m_fov, 1, 30, ASTRAL_XORSTR_STATIC( "deg" ) ) };
+    legit_fov->set_tooltip( ASTRAL_XORSTR_STATIC( "Legit mode FOV. Capped at 30 degrees." ) );
+    legit_fov->set_render_on( aimbot_legit_mode );
 
     for ( usize i{ }; i < config::CFG_PROFILE_COUNT; ++i )
     {
@@ -1533,6 +1651,10 @@ static void build_ragebot( )
         config::melee_t::AIM_TYPE_COUNT, &g_cfg.m_melee.m_aim_type ) };
     melee_aim_type->set_tooltip( ASTRAL_XORSTR_STATIC( "Plain visibly turns your view toward the swing. Silent changes only the outgoing command and corrects movement." ) );
     melee_aim_type->set_render_on( &ragebot_context_available );
+
+    auto melee_rage_anyway{ melee->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Rage Anyway" ), &g_cfg.m_melee.m_rage_anyway ) };
+    melee_rage_anyway->set_tooltip( ASTRAL_XORSTR_STATIC( "Melee only: ignore Legit-mode aimbot restrictions (aim type/FOV cap) and allow full rage aim types." ) );
+    melee_rage_anyway->set_render_on( aimbot_legit_mode );
 
     auto melee_trigger{ melee->add< gui::checkbox >( ASTRAL_XORSTR_STATIC( "Melee trigger" ), &g_cfg.m_melee.m_trigger ) };
     melee_trigger->add_module< gui::keybind >( atl::string_view{ }, &g_cfg.m_melee.m_trigger_key );
@@ -1854,7 +1976,7 @@ static void build_anti_hack( )
     static const char *const YAW_MODES[]{ ASTRAL_XORSTR_STATIC( "None" ), ASTRAL_XORSTR_STATIC( "Auto" ), ASTRAL_XORSTR_STATIC( "Static" ), ASTRAL_XORSTR_STATIC( "Cylical" ), ASTRAL_XORSTR_STATIC( "Spin" ) };
     static const char *const YAW_BASES[]{ ASTRAL_XORSTR_STATIC( "None" ), ASTRAL_XORSTR_STATIC( "Eye angles" ), ASTRAL_XORSTR_STATIC( "At FOV target" ) };
 
-    auto anti_hack{ g_gui.add_tab( ASTRAL_XORSTR_STATIC( "Anti-Hack" ), ICON_USER ) };
+    auto anti_hack{ g_gui.add_tab( ASTRAL_XORSTR_STATIC( "HackVSHack" ), ICON_USER ) };
     auto general{ anti_hack->add_subtab( ASTRAL_XORSTR_STATIC( "General" ) ) };
     auto visuals{ anti_hack->add_subtab( ASTRAL_XORSTR_STATIC( "Visuals" ) ) };
 
